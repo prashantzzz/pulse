@@ -4,16 +4,36 @@ import type { ActiveWorkout, Workout } from '../types';
 import type { Notification, NotificationBehavior } from 'expo-notifications';
 
 /**
- * Expo Go (SDK 53+) removed remote/push notification support, and the promo
- * build never needs real notifications anyway. The native module is loaded
- * lazily so this UI-only build boots in Expo Go; every caller already guards
- * non-web paths and treats failures as non-fatal.
+ * Expo Go (SDK 53+) removed remote/push notification support, and merely
+ * importing `expo-notifications` there throws at module load (its push-token
+ * auto-registration side effect). The promo build never needs real
+ * notifications anyway, so in Expo Go every function below resolves
+ * harmlessly without ever loading the native module.
  */
+async function expoGoActive(): Promise<boolean> {
+  try {
+    const { isRunningInExpoGo } = await import('expo');
+    return isRunningInExpoGo();
+  } catch {
+    return false;
+  }
+}
+
+let expoGoCache: boolean | null = null;
+async function isExpoGo(): Promise<boolean> {
+  if (expoGoCache == null) expoGoCache = await expoGoActive();
+  return expoGoCache;
+}
+
 type NotificationsModule = typeof import('expo-notifications');
 let notificationsPromise: Promise<NotificationsModule> | null = null;
+/** Rejects in Expo Go so callers fall into their existing non-fatal paths. */
 function loadNotifications(): Promise<NotificationsModule> {
   if (!notificationsPromise) {
-    notificationsPromise = import('expo-notifications');
+    notificationsPromise = (async () => {
+      if (await isExpoGo()) throw new Error('expo-notifications unavailable in Expo Go');
+      return import('expo-notifications');
+    })();
   }
   return notificationsPromise;
 }
@@ -143,10 +163,16 @@ export async function handleNotificationPresentation(
   };
 }
 
-// Configure foreground presentation behavior — live workout tracker stays silent in the shade without popup alert banners
+// Configure foreground presentation behavior — live workout tracker stays silent in the shade without popup alert banners.
+// Skipped in Expo Go (module throws on import there); dev builds load it lazily.
 if (Platform.OS !== 'web') {
-  loadNotifications()
+  isExpoGo()
+    .then((inGo) => {
+      if (inGo) return null;
+      return loadNotifications();
+    })
     .then((Notifications) => {
+      if (!Notifications) return;
       Notifications.setNotificationHandler({
         handleNotification: handleNotificationPresentation,
       });
