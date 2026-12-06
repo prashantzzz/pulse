@@ -29,8 +29,8 @@ import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'rea
 import { Animated, Platform, Text as RNText, type TextProps as RNTextProps } from 'react-native';
 import * as theme from '../theme';
 import { PROMO } from './config';
-import { EASE, useReducedMotion } from './motion';
-import { usePromoPlay } from './reveal';
+import { EASE } from './motion';
+import { usePromoMotion } from './primitives';
 
 export type TextVariant = keyof typeof theme.type;
 
@@ -76,8 +76,7 @@ export function formatMetric(v: number, p: ParsedNumber): string {
 // ---------------------------------------------------------------------------
 
 function useCountUp(value: ReactNode, enabled: boolean, nodeRef?: RefObject<unknown>): ReactNode {
-  const { token, slowMo, route } = usePromoPlay();
-  const reduced = useReducedMotion();
+  const { token, slowMo, route, reduced } = usePromoMotion();
 
   const text = typeof value === 'number' ? String(value) : typeof value === 'string' ? value : null;
   const active = PROMO.enabled && enabled && text != null;

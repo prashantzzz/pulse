@@ -3,8 +3,7 @@ import { Platform, StyleSheet, View } from 'react-native';
 import Body, { type BodyPartStyles, type ExtendedBodyPart, type Slug } from 'react-native-body-highlighter';
 
 import { PROMO } from '../promo/config';
-import { useReducedMotion } from '../promo/motion';
-import { usePromoPlay } from '../promo/reveal';
+import { usePromoMotion } from '../promo/primitives';
 import { staggerDrive } from '../promo/dataviz';
 import { colors } from '../theme';
 import type { Exercise, MuscleGroup, MuscleSlug } from '../types';
@@ -290,9 +289,7 @@ export function MuscleMap({
 
   // ── promo: highlighted muscle regions cascade on ─────────────────────────
   const rootRef = useRef<unknown>(null);
-  const { token, route } = usePromoPlay();
-  const playKey = `${route}#${token}`;
-  const reduced = useReducedMotion();
+  const { playKey, reduced } = usePromoMotion();
 
   useLayoutEffect(() => {
     if (!PROMO.enabled || Platform.OS !== 'web' || reduced) return;

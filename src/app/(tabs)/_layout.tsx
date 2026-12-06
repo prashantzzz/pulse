@@ -11,6 +11,7 @@ import { colors, gradients, useAccent } from '../../theme';
 import { hapticsLight } from '../../lib/haptics';
 import { PROMO } from '../../promo/config';
 import { EASE, useReducedMotion } from '../../promo/motion';
+import { usePromoPop } from '../../promo/primitives';
 import { usePromoPlay } from '../../promo/reveal';
 
 // Tab switches pan left/right: each scene translates by its progress relative
@@ -50,8 +51,7 @@ function TabIconPill({
   nameActive: React.ComponentProps<typeof Ionicons>['name'];
 }) {
   const sel = useRef(new Animated.Value(focused ? 1 : 0)).current;
-  const pop = useRef(new Animated.Value(1)).current;
-  const prevFocused = useRef(focused);
+  const pop = usePromoPop(focused, { from: 0.85, damping: 12, stiffness: 240 });
   const reduced = useReducedMotion();
 
   useEffect(() => {
@@ -66,14 +66,6 @@ function TabIconPill({
       useNativeDriver: false,
     }).start();
   }, [focused, sel]);
-
-  useEffect(() => {
-    if (PROMO.enabled && !reduced && focused && !prevFocused.current) {
-      pop.setValue(0.85);
-      Animated.spring(pop, { toValue: 1, damping: 12, stiffness: 240, mass: 0.7, useNativeDriver: true }).start();
-    }
-    prevFocused.current = focused;
-  }, [focused, pop]);
 
   const backgroundColor = sel.interpolate({
     inputRange: [0, 1],

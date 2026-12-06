@@ -1,14 +1,12 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { Animated, Pressable, StyleSheet, View } from 'react-native';
 import type { Slug } from 'react-native-body-highlighter';
 
 import { MuscleLegend, MuscleMap } from '../muscle-map';
 import { PromoMetric } from '../../promo/metric';
-import { PROMO } from '../../promo/config';
-import { EASE, useReducedMotion } from '../../promo/motion';
-import { usePromoPlay } from '../../promo/reveal';
+import { useRisingAnims } from '../../promo/primitives';
 import { T } from '../Text';
 import { Button, Card, Row, Screen, Section } from '../ui';
 import { resolveExercise } from '../../data/exercises';
@@ -296,28 +294,7 @@ export function BodyView({
 function WeightBars({ values, highlightLast }: { values: number[]; highlightLast?: boolean }) {
   const minW = values.length ? Math.min(...values) : 0;
   const heights = values.map((w) => Math.min(50, 16 + (w - minW) * 4));
-  const anims = useRef(values.map(() => new Animated.Value(PROMO.enabled ? 0 : 1))).current;
-  const { token, route } = usePromoPlay();
-  const playKey = `${route}#${token}`;
-  const reduced = useReducedMotion();
-
-  useEffect(() => {
-    if (!PROMO.enabled || reduced) {
-      anims.forEach((a) => a.setValue(1));
-      return;
-    }
-    anims.forEach((a, i) => {
-      a.stopAnimation();
-      a.setValue(0);
-      Animated.timing(a, {
-        toValue: 1,
-        duration: 340,
-        delay: 120 + Math.min(i, 9) * 70,
-        easing: EASE.entrance,
-        useNativeDriver: true,
-      }).start();
-    });
-  }, [playKey, reduced, anims]);
+  const anims = useRisingAnims(values.length, { base: 120, step: 70, cap: 9, duration: 340 });
 
   return (
     <>

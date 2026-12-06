@@ -1,7 +1,22 @@
-import * as Notifications from 'expo-notifications';
 import { Platform } from 'react-native';
 import { EXERCISE_MAP } from '../data/exercises';
 import type { ActiveWorkout, Workout } from '../types';
+import type { Notification, NotificationBehavior } from 'expo-notifications';
+
+/**
+ * Expo Go (SDK 53+) removed remote/push notification support, and the promo
+ * build never needs real notifications anyway. The native module is loaded
+ * lazily so this UI-only build boots in Expo Go; every caller already guards
+ * non-web paths and treats failures as non-fatal.
+ */
+type NotificationsModule = typeof import('expo-notifications');
+let notificationsPromise: Promise<NotificationsModule> | null = null;
+function loadNotifications(): Promise<NotificationsModule> {
+  if (!notificationsPromise) {
+    notificationsPromise = import('expo-notifications');
+  }
+  return notificationsPromise;
+}
 
 export const EVENING_REMINDER_ID = 'pulse-evening-workout-reminder';
 export const ACTIVE_WORKOUT_NOTIFICATION_ID = 'pulse-active-workout-live';
@@ -99,9 +114,9 @@ export function isReminderSuppressed(params?: ReminderSuppressionCheckParams): b
  * - Suppresses evening reminder if user completed workout today or is currently training.
  */
 export async function handleNotificationPresentation(
-  notification: Notifications.Notification,
+  notification: Notification,
   suppressionCheck?: (params?: ReminderSuppressionCheckParams) => boolean
-): Promise<Notifications.NotificationBehavior> {
+): Promise<NotificationBehavior> {
   const isLive = notification?.request?.identifier === ACTIVE_WORKOUT_NOTIFICATION_ID;
   const isEveningReminder = notification?.request?.identifier === EVENING_REMINDER_ID;
 
@@ -130,9 +145,13 @@ export async function handleNotificationPresentation(
 
 // Configure foreground presentation behavior — live workout tracker stays silent in the shade without popup alert banners
 if (Platform.OS !== 'web') {
-  Notifications.setNotificationHandler({
-    handleNotification: handleNotificationPresentation,
-  });
+  loadNotifications()
+    .then((Notifications) => {
+      Notifications.setNotificationHandler({
+        handleNotification: handleNotificationPresentation,
+      });
+    })
+    .catch(() => {});
 }
 
 /**
@@ -142,6 +161,7 @@ export async function setupNotificationCategories(): Promise<void> {
   if (Platform.OS === 'web') return;
 
   try {
+    const Notifications = await loadNotifications();
     // 1. Category for evening workout reminders (includes 'Start Workout' button)
     await Notifications.setNotificationCategoryAsync(EVENING_REMINDER_CATEGORY, [
       {
@@ -228,6 +248,7 @@ export async function requestNotificationPermissions(): Promise<boolean> {
   if (Platform.OS === 'web') return false;
 
   try {
+    const Notifications = await loadNotifications();
     const { status: existingStatus } = await Notifications.getPermissionsAsync();
     let finalStatus = existingStatus;
 
@@ -289,6 +310,7 @@ export async function presentActiveWorkoutNotification({
   if (Platform.OS === 'web') return;
 
   try {
+    const Notifications = await loadNotifications();
     let title = workoutTitle;
     let category = ACTIVE_WORKOUT_CATEGORY;
 
@@ -373,6 +395,7 @@ export async function dismissActiveWorkoutNotification(): Promise<void> {
   if (Platform.OS === 'web') return;
 
   try {
+    const Notifications = await loadNotifications();
     await Notifications.dismissNotificationAsync(ACTIVE_WORKOUT_NOTIFICATION_ID);
     await Notifications.cancelScheduledNotificationAsync(ACTIVE_WORKOUT_NOTIFICATION_ID);
   } catch (err) {
@@ -387,6 +410,7 @@ export async function cancelEveningReminder(): Promise<void> {
   if (Platform.OS === 'web') return;
 
   try {
+    const Notifications = await loadNotifications();
     await Notifications.cancelScheduledNotificationAsync(EVENING_REMINDER_ID);
   } catch (err) {
     console.warn('Error cancelling evening reminder:', err);
@@ -432,6 +456,7 @@ export async function syncWorkoutReminder(options?: SyncWorkoutReminderOptions):
   try {
     await cancelEveningReminder();
 
+    const Notifications = await loadNotifications();
     const notificationContent = {
       title: 'Time to Train! 🏋️',
       body: "No workout yet. Don’t break your streak!",

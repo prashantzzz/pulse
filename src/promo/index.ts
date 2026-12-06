@@ -8,7 +8,6 @@ export { PromoRoot } from './director';
 export {
   PromoReveal,
   PromoScreen,
-  PromoStagger,
   PromoPlayProvider,
   PromoCompactProvider,
   resetPromoSequence,
@@ -16,6 +15,8 @@ export {
   usePromoCompact,
 } from './reveal';
 export type { RevealVariant, PromoPlayState } from './reveal';
+
+export { usePromoMotion, usePromoPop, useSweep, useRisingAnims } from './primitives';
 
 export { PromoMetric, usePromoCountUp, parseMetric, formatMetric } from './metric';
 export type { ParsedNumber } from './metric';

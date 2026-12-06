@@ -7,18 +7,23 @@
 
 import * as WebBrowser from 'expo-web-browser';
 import { Platform } from 'react-native';
-import { GoogleSignin, isErrorWithCode, isSuccessResponse, statusCodes } from '@react-native-google-signin/google-signin';
 import type { Database } from './database.types';
 import { isSupabaseConfigured, supabase } from './supabase';
 import type { UserProfile } from '../types';
 import type { Session, User } from '@supabase/supabase-js';
 
-// Configure Google Sign-In for native platforms
-if (Platform.OS !== 'web') {
-  GoogleSignin.configure({
-    // Required: Get this from Google Cloud Console (Web Client ID)
-    webClientId: process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID || '', 
-  });
+/**
+ * Native Google Sign-In is loaded lazily (dynamic import) so Expo Go — which
+ * has no RNGoogleSignin native module — can still boot this UI-only build.
+ * The web path never touches it (Supabase OAuth redirect instead).
+ */
+type GoogleSigninModule = typeof import('@react-native-google-signin/google-signin');
+let googleModulePromise: Promise<GoogleSigninModule> | null = null;
+function loadGoogleSignin(): Promise<GoogleSigninModule> {
+  if (!googleModulePromise) {
+    googleModulePromise = import('@react-native-google-signin/google-signin');
+  }
+  return googleModulePromise;
 }
 
 // Complete any auth session on web if applicable
@@ -332,6 +337,7 @@ export async function signInWithGoogle(): Promise<{ cancelled?: boolean; session
             throw new Error('Google Web Client ID is not configured in the app build. Please check EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID.');
           }
 
+          const { GoogleSignin, isSuccessResponse } = await loadGoogleSignin();
           GoogleSignin.configure({
             webClientId,
           });
@@ -361,18 +367,18 @@ export async function signInWithGoogle(): Promise<{ cancelled?: boolean; session
             // sign in was cancelled by user
             return { cancelled: true };
           }
-        } catch (error: any) {
-          if (isErrorWithCode(error)) {
-            switch (error.code) {
-              case statusCodes.IN_PROGRESS:
-                return { cancelled: true };
-              case statusCodes.PLAY_SERVICES_NOT_AVAILABLE:
-                throw new Error('Google Play Services is unavailable or needs to be updated.');
-              case statusCodes.SIGN_IN_CANCELLED:
-                return { cancelled: true };
-              default:
-                throw new Error(error.message || 'Google sign-in failed (Code: ' + error.code + ')');
+        } catch (error: unknown) {
+          if (typeof error === 'object' && error !== null && 'code' in error) {
+            const code = (error as { code: unknown }).code;
+            if (code === 'IN_PROGRESS' || code === 'SIGN_IN_CANCELLED') {
+              return { cancelled: true };
             }
+            if (code === 'PLAY_SERVICES_NOT_AVAILABLE') {
+              throw new Error('Google Play Services is unavailable or needs to be updated.');
+            }
+            throw new Error(
+              (error as { message?: string }).message || 'Google sign-in failed (Code: ' + String(code) + ')',
+            );
           } else {
             throw error;
           }
@@ -450,6 +456,7 @@ export async function signOut() {
   // Sign out of native Google session to force account picker on next login
   if (Platform.OS !== 'web') {
     try {
+      const { GoogleSignin } = await loadGoogleSignin();
       await GoogleSignin.signOut();
     } catch {
       // User might not have signed in with Google natively; safe to ignore

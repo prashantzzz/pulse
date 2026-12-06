@@ -2,8 +2,7 @@ import { useLayoutEffect, useRef } from 'react';
 import { Platform, View, StyleSheet, ScrollView } from 'react-native';
 
 import { PROMO } from '../promo/config';
-import { useReducedMotion } from '../promo/motion';
-import { usePromoPlay } from '../promo/reveal';
+import { usePromoMotion } from '../promo/primitives';
 import { colors, radius, useAccent } from '../theme';
 import { T } from './Text';
 import type { ProgressTimeframe } from './progress/shared';
@@ -59,9 +58,7 @@ export function CalendarHeatmap({
   // full year still resolves in about a second. Re-waves when the dataset
   // changes (timeframe switch), not just on replay.
   const rootRef = useRef<unknown>(null);
-  const { token, route } = usePromoPlay();
-  const playKey = `${route}#${token}`;
-  const reduced = useReducedMotion();
+  const { playKey, reduced } = usePromoMotion();
   const dataKey = weeks.map((w) => w.map((d) => `${d.date}:${d.intensity.toFixed(2)}`).join('|')).join(';');
 
   useLayoutEffect(() => {

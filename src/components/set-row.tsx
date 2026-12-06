@@ -4,6 +4,7 @@ import { Animated, Pressable, StyleSheet, View } from 'react-native';
 
 import { PROMO } from '../promo/config';
 import { EASE, useReducedMotion } from '../promo/motion';
+import { usePromoPop } from '../promo/primitives';
 import { colors, radius } from '../theme';
 import type { SetType } from '../types';
 import { T } from './Text';
@@ -64,23 +65,19 @@ export function SetRow({
   const userUnit = weightUnitProp ?? storeUnit;
 
   // Promo: completing a set pops the check indicator and flashes the row.
-  const pop = useRef(new Animated.Value(1)).current;
+  const pop = usePromoPop(completed, { from: 0.5, damping: 10, stiffness: 220, mass: 0.65 });
   const flash = useRef(new Animated.Value(0)).current;
   const wasCompleted = useRef(completed);
   const reduced = useReducedMotion();
   useEffect(() => {
-    if (!PROMO.enabled || reduced) {
-      wasCompleted.current = completed;
+    const edge = completed && !wasCompleted.current;
+    wasCompleted.current = completed;
+    if (!PROMO.enabled || reduced || !edge) {
       return;
     }
-    if (completed && !wasCompleted.current) {
-      pop.setValue(0.5);
-      flash.setValue(1);
-      Animated.spring(pop, { toValue: 1, damping: 10, stiffness: 220, mass: 0.65, useNativeDriver: true }).start();
-      Animated.timing(flash, { toValue: 0, duration: 460, easing: EASE.entrance, useNativeDriver: false }).start();
-    }
-    wasCompleted.current = completed;
-  }, [completed, pop, flash, reduced]);
+    flash.setValue(1);
+    Animated.timing(flash, { toValue: 0, duration: 460, easing: EASE.entrance, useNativeDriver: false }).start();
+  }, [completed, flash, reduced]);
 
   const handleRowPress = () => {
     if (!completed && onToggle) {

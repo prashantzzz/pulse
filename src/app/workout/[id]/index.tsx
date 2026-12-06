@@ -21,9 +21,8 @@ import { SetRow } from '../../../components/set-row';
 import { T } from '../../../components/Text';
 import { BottomSheet, toast } from '../../../components/misc';
 import { Button, Row, Screen } from '../../../components/ui';
-import { PromoReveal, usePromoPlay } from '../../../promo/reveal';
-import { PROMO } from '../../../promo/config';
-import { EASE, useReducedMotion } from '../../../promo/motion';
+import { PromoReveal } from '../../../promo/reveal';
+import { useSweep } from '../../../promo/primitives';
 import { AnimatedChevron, CollapsibleContent } from '../../../components/collapsible';
 import { EXERCISE_MAP } from '../../../data/exercises';
 import { formatDuration } from '../../../lib/format';
@@ -915,30 +914,11 @@ export default function ActiveWorkoutScreen() {
 
 /** Promo: sweeps the workout completion fill, including set-completion updates. */
 function PromoFill({ pct }: { pct: number }) {
-  const anim = useRef(new Animated.Value(PROMO.enabled ? 0 : pct)).current;
-  const prevPlayKey = useRef('');
-  const { token, route } = usePromoPlay();
-  const playKey = `${route}#${token}`;
-  const reduced = useReducedMotion();
-
-  useEffect(() => {
-    if (!PROMO.enabled || reduced) {
-      anim.setValue(pct);
-      prevPlayKey.current = playKey;
-      return;
-    }
-    const replay = prevPlayKey.current !== playKey;
-    prevPlayKey.current = playKey;
-    anim.stopAnimation();
-    if (replay) anim.setValue(0);
-    Animated.timing(anim, {
-      toValue: pct,
-      duration: replay ? 720 : 420,
-      delay: replay ? 120 : 0,
-      easing: EASE.entrance,
-      useNativeDriver: false,
-    }).start();
-  }, [pct, playKey, reduced, anim]);
+  const anim = useSweep(pct, {
+    replayMs: 720,
+    updateMs: 420,
+    replayDelayMs: 120,
+  });
 
   const width = anim.interpolate({ inputRange: [0, 100], outputRange: ['0%', '100%'] });
   return <Animated.View style={[styles.progressFill, { width, backgroundColor: colors.accent }]} />;

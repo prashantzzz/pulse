@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Animated, Pressable, StyleSheet, View } from 'react-native';
 
 import { Sparkline } from '../charts';
@@ -9,9 +9,8 @@ import { BottomSheet, EmptyState } from '../misc';
 import { ExerciseThumb } from '../muscle-icon';
 import { T } from '../Text';
 import { Row } from '../ui';
-import { PROMO } from '../../promo/config';
-import { EASE, useReducedMotion } from '../../promo/motion';
-import { PromoReveal, usePromoPlay } from '../../promo/reveal';
+import { PromoReveal } from '../../promo/reveal';
+import { useRisingAnims } from '../../promo/primitives';
 import { EXERCISE_MAP } from '../../data/exercises';
 import {
   buildRecords,
@@ -310,28 +309,7 @@ function MiniBars({ data, color, width = 52 }: { data: number[]; color: string; 
   const barWidth = Math.max(3, Math.floor((width - gap * (data.length - 1)) / data.length));
 
   // Promo: bars grow from the baseline, left→right.
-  const anims = useRef(data.map(() => new Animated.Value(PROMO.enabled ? 0 : 1))).current;
-  const { token, route } = usePromoPlay();
-  const playKey = `${route}#${token}`;
-  const reduced = useReducedMotion();
-
-  useEffect(() => {
-    if (!PROMO.enabled || reduced) {
-      anims.forEach((a) => a.setValue(1));
-      return;
-    }
-    anims.forEach((a, i) => {
-      a.stopAnimation();
-      a.setValue(0);
-      Animated.timing(a, {
-        toValue: 1,
-        duration: 420,
-        delay: i * 55,
-        easing: EASE.entrance,
-        useNativeDriver: true,
-      }).start();
-    });
-  }, [playKey, reduced, anims]);
+  const anims = useRisingAnims(data.length, { base: 0, step: 55, duration: 420 });
 
   return (
     <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap, width, height: 26 }}>

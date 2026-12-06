@@ -32,8 +32,9 @@ import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { hapticsLight, hapticsWarning } from '../lib/haptics';
 import { useAnimatedValue } from '../lib/useAnimatedValue';
 import { PROMO } from '../promo/config';
-import { EASE, useReducedMotion } from '../promo/motion';
-import { PromoReveal, usePromoPlay } from '../promo/reveal';
+import { EASE } from '../promo/motion';
+import { usePromoPop, useSweep } from '../promo/primitives';
+import { PromoReveal } from '../promo/reveal';
 import { accentTint, colors, gradients, layout, radius, shadows, spacing, useAccent } from '../theme';
 import { T } from './Text';
 
@@ -160,17 +161,7 @@ export function Chip({
 }) {
   // Promo: the selected/unselected visuals are exactly the shipped ones —
   // only a small spring pop plays when an item becomes selected.
-  const pop = useRef(new Animated.Value(1)).current;
-  const wasSelected = useRef(selected);
-  const reduced = useReducedMotion();
-
-  useEffect(() => {
-    if (PROMO.enabled && !reduced && selected && !wasSelected.current) {
-      pop.setValue(0.94);
-      Animated.spring(pop, { toValue: 1, damping: 13, stiffness: 260, mass: 0.7, useNativeDriver: true }).start();
-    }
-    wasSelected.current = selected;
-  }, [selected, pop, reduced]);
+  const pop = usePromoPop(selected ?? false);
 
   return (
     <Animated.View style={[{ transform: [{ scale: pop }] }, style]}>
@@ -236,17 +227,7 @@ function SegmentItem({
   onPress: () => void;
   baseStyle: StyleProp<ViewStyle>;
 }) {
-  const pop = useRef(new Animated.Value(1)).current;
-  const wasActive = useRef(active);
-  const reduced = useReducedMotion();
-
-  useEffect(() => {
-    if (PROMO.enabled && !reduced && active && !wasActive.current) {
-      pop.setValue(0.97);
-      Animated.spring(pop, { toValue: 1, damping: 14, stiffness: 260, mass: 0.7, useNativeDriver: true }).start();
-    }
-    wasActive.current = active;
-  }, [active, pop, reduced]);
+  const pop = usePromoPop(active, { from: 0.97, damping: 14 });
 
   return (
     <Animated.View style={[baseStyle, active && { backgroundColor: colors.accent }, { transform: [{ scale: pop }] }]}>
@@ -798,30 +779,11 @@ export function ProgressBar({
   style?: StyleProp<ViewStyle>;
 }) {
   const clamped = Math.max(0, Math.min(100, value));
-  const anim = useRef(new Animated.Value(PROMO.enabled ? 0 : clamped)).current;
-  const prevPlayKey = useRef('');
-  const { token, route } = usePromoPlay();
-  const playKey = `${route}#${token}`;
-  const reduced = useReducedMotion();
-
-  useEffect(() => {
-    if (!PROMO.enabled || reduced) {
-      anim.setValue(clamped);
-      prevPlayKey.current = playKey;
-      return;
-    }
-    const replay = prevPlayKey.current !== playKey;
-    prevPlayKey.current = playKey;
-    anim.stopAnimation();
-    if (replay) anim.setValue(0);
-    Animated.timing(anim, {
-      toValue: clamped,
-      duration: replay ? 640 : 320,
-      delay: replay ? 120 : 0,
-      easing: EASE.entrance,
-      useNativeDriver: false,
-    }).start();
-  }, [clamped, playKey, reduced, anim]);
+  const anim = useSweep(clamped, {
+    replayMs: 640,
+    updateMs: 320,
+    replayDelayMs: 120,
+  });
 
   const width = anim.interpolate({ inputRange: [0, 100], outputRange: ['0%', '100%'] });
 

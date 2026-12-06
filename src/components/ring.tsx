@@ -3,8 +3,7 @@ import { Animated, Easing, View } from 'react-native';
 
 import { useAnimatedValue } from '../lib/useAnimatedValue';
 import { PROMO } from '../promo/config';
-import { EASE, useReducedMotion } from '../promo/motion';
-import { usePromoPlay } from '../promo/reveal';
+import { useSweep } from '../promo/primitives';
 import Svg, { Circle } from 'react-native-svg';
 
 import { colors } from '../theme';
@@ -43,36 +42,13 @@ export function ProgressRing({
   const clamped = Math.max(0, Math.min(100, progress));
   const target = clamped / 100;
 
-  const anim = useRef(new Animated.Value(target)).current;
-  const lastTarget = useRef(target);
-  const prevPlayKey = useRef('');
-  const { token, route } = usePromoPlay();
-  const playKey = `${route}#${token}`;
-  const reduced = useReducedMotion();
-
-  useEffect(() => {
-    if (!PROMO.enabled || reduced) {
-      anim.setValue(target);
-      lastTarget.current = target;
-      prevPlayKey.current = playKey;
-      return;
-    }
-    const replay = prevPlayKey.current !== playKey;
-    prevPlayKey.current = playKey;
-    const from = replay ? 0 : lastTarget.current;
-    lastTarget.current = target;
-    anim.stopAnimation();
-    anim.setValue(from);
-    Animated.timing(anim, {
-      toValue: target,
-      // Fresh mounts wait for the enclosing card to land; data morphs stay
-      // immediate so filter changes feel responsive.
-      duration: replay ? PROMO.duration.chart : PROMO.duration.content,
-      delay: replay ? 250 : 0,
-      easing: EASE.entrance,
-      useNativeDriver: false,
-    }).start();
-  }, [playKey, target, reduced, anim]);
+  const anim = useSweep(target, {
+    replayMs: PROMO.duration.chart,
+    updateMs: PROMO.duration.content,
+    replayDelayMs: 250,
+    restart: true,
+    initialZero: false,
+  });
 
   const offset = anim.interpolate({ inputRange: [0, 1], outputRange: [c, 0] });
 

@@ -21,7 +21,6 @@ import { AuthLoadingScreen } from '../components/auth-loading';
 import { useAuth } from '../store/useAuth';
 import { usePulse } from '../store/useStore';
 import { applyAccent, colors } from '../theme';
-import * as Notifications from 'expo-notifications';
 import {
   EVENING_REMINDER_ID,
   isReminderSuppressed,
@@ -30,8 +29,7 @@ import {
   setupNotificationCategories,
   syncWorkoutReminder,
 } from '../lib/notifications';
-import * as QuickActions from 'expo-quick-actions';
-import { getRouteForQuickAction, setupQuickActions } from '../lib/quick-actions';
+import { getRouteForQuickAction, setupQuickActions, type QuickActionLike } from '../lib/quick-actions';
 import { PromoRoot } from '../promo/director';
 import '../promo/install';
 
@@ -106,8 +104,14 @@ export default function RootLayout() {
   }, [hydrated]);
 
   // Keep evening reminder synchronized on AppState changes and dismiss if delivered while suppressed
+  // All notification effects below are Expo-Go-safe: expo-notifications has
+  // no native module there (SDK 53+), so the layout dynamically imports the
+  // module first and skips every listener when it is unavailable. The promo
+  // build never needs real notifications anyway.
   useEffect(() => {
     if (!hydrated || Platform.OS === 'web') return;
+    let receivedSub: { remove?: () => void } | undefined;
+    let cancelled = false;
 
     // 1. Re-sync reminder whenever app comes to foreground
     const appStateSub = AppState.addEventListener('change', (nextState) => {
@@ -116,15 +120,23 @@ export default function RootLayout() {
       }
     });
 
-    // 2. Dismiss evening reminder immediately if received while suppressed
-    const receivedSub = Notifications.addNotificationReceivedListener((notification) => {
-      if (notification?.request?.identifier === EVENING_REMINDER_ID) {
-        const state = usePulse.getState();
-        if (isReminderSuppressed({ workouts: state.workouts, activeWorkout: state.activeWorkout })) {
-          Notifications.dismissNotificationAsync(EVENING_REMINDER_ID).catch(() => {});
-        }
+    (async () => {
+      try {
+        const Notifications = await import('expo-notifications');
+        if (cancelled) return;
+        // 2. Dismiss evening reminder immediately if received while suppressed
+        receivedSub = Notifications.addNotificationReceivedListener((notification) => {
+          if (notification?.request?.identifier === EVENING_REMINDER_ID) {
+            const state = usePulse.getState();
+            if (isReminderSuppressed({ workouts: state.workouts, activeWorkout: state.activeWorkout })) {
+              Notifications.dismissNotificationAsync(EVENING_REMINDER_ID).catch(() => {});
+            }
+          }
+        });
+      } catch {
+        // Unavailable (Expo Go) — listeners stay inactive.
       }
-    });
+    })();
 
     // 3. Set a timer to sync schedule right after 7:00 PM today if app is open before 7:00 PM
     const now = new Date();
@@ -139,41 +151,59 @@ export default function RootLayout() {
     }
 
     return () => {
+      cancelled = true;
       appStateSub?.remove?.();
       receivedSub?.remove?.();
       if (eveningTimer) clearTimeout(eveningTimer);
     };
   }, [hydrated]);
 
-  // Register and handle home screen / app drawer quick actions (Workout, Progress)
+  // Register and handle home screen / app drawer quick actions (Workout, Progress).
+  // Lazy import: expo-quick-actions has no Expo Go native module — importing
+  // it at the top level crashes this UI-only build there.
   useEffect(() => {
     if (Platform.OS === 'web' || !hydrated) return;
 
     setupQuickActions().catch(() => {});
 
-    const handleAction = (action: QuickActions.Action | null | undefined) => {
-      const targetRoute = getRouteForQuickAction(action);
-      if (targetRoute) {
-        router.push(targetRoute as never);
+    let sub: { remove?: () => void } | undefined;
+    let cancelled = false;
+    (async () => {
+      try {
+        // eslint-disable-next-line @typescript-eslint/no-require-imports
+        const QuickActions = require('expo-quick-actions');
+        if (cancelled) return;
+        const handleAction = (action: QuickActionLike) => {
+          const targetRoute = getRouteForQuickAction(action);
+          if (targetRoute) {
+            router.push(targetRoute as never);
+          }
+        };
+
+        if (QuickActions.initial) {
+          handleAction(QuickActions.initial);
+        }
+
+        sub = QuickActions.addListener((action: QuickActionLike) => {
+          handleAction(action);
+        });
+      } catch {
+        // Unavailable (Expo Go) — quick actions simply stay inactive.
       }
-    };
-
-    if (QuickActions.initial) {
-      handleAction(QuickActions.initial);
-    }
-
-    const sub = QuickActions.addListener((action) => {
-      handleAction(action);
-    });
+    })();
 
     return () => {
-      sub.remove();
+      cancelled = true;
+      sub?.remove?.();
     };
   }, [hydrated, router]);
 
-  // Handle interaction with notification action buttons ('Start Workout', 'Next Rep', 'Pause', 'Resume', 'Skip Rest', 'Finish') and notification taps
+  // Handle interaction with notification action buttons ('Start Workout', 'Next Rep', 'Pause', 'Resume', 'Skip Rest', 'Finish') and notification taps.
+  // Loaded lazily for the same Expo Go reason as above.
   useEffect(() => {
     if (Platform.OS === 'web') return;
+    let sub: { remove?: () => void } | undefined;
+    let cancelled = false;
 
     // Open a route from a tapped notification without stacking a duplicate of
     // the screen that is already focused (e.g. the live-workout screen).
@@ -182,9 +212,13 @@ export default function RootLayout() {
       router.navigate(target as never);
     };
 
-    const sub = Notifications.addNotificationResponseReceivedListener((response) => {
-      const actionId = response.actionIdentifier;
-      const data = response.notification.request.content.data as { url?: string; workoutId?: string } | undefined;
+    (async () => {
+      try {
+        const Notifications = await import('expo-notifications');
+        if (cancelled) return;
+        sub = Notifications.addNotificationResponseReceivedListener((response) => {
+          const actionId = response.actionIdentifier;
+          const data = response.notification.request.content.data as { url?: string; workoutId?: string } | undefined;
 
       if (actionId === 'START_WORKOUT') {
         openRoute('/(tabs)/workouts');
@@ -242,10 +276,15 @@ export default function RootLayout() {
       } else if (actionId === Notifications.DEFAULT_ACTION_IDENTIFIER) {
         openRoute(resolveNotificationRoute(data));
       }
-    });
+      });
+      } catch {
+        // Unavailable (Expo Go) — notification taps stay inactive.
+      }
+    })();
 
     return () => {
-      sub.remove();
+      cancelled = true;
+      sub?.remove?.();
     };
   }, [router, pathname]);
 

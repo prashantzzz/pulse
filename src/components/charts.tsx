@@ -12,10 +12,10 @@ import Svg, {
 } from 'react-native-svg';
 
 import { PROMO } from '../promo/config';
-import { EASE, driveNumber, useReducedMotion } from '../promo/motion';
+import { EASE, driveNumber } from '../promo/motion';
 import { staggerDrive } from '../promo/dataviz';
 import { usePromoCountUp } from '../promo/metric';
-import { usePromoPlay } from '../promo/reveal';
+import { usePromoMotion } from '../promo/primitives';
 import { colors } from '../theme';
 
 // ---------------------------------------------------------------------------
@@ -57,13 +57,6 @@ function niceMax(v: number): number {
 // the previous state instead of replaying entrances.
 // ---------------------------------------------------------------------------
 
-/** Play/replay key + slow-mo + accessibility flags shared by the chart drivers. */
-function useChartPlay() {
-  const { token, route, slowMo } = usePromoPlay();
-  const reduced = useReducedMotion();
-  return { playKey: `${route}#${token}`, slowMo, reduced };
-}
-
 type SvgHost = { querySelector: (selector: string) => Element | null };
 
 function svgHost(ref: { current: unknown }): SvgHost | null {
@@ -78,7 +71,7 @@ function svgHost(ref: { current: unknown }): SvgHost | null {
  * (~110ms apart) while dense year-views still resolve in ~1.2s. */
 function useBarReveal(dataKey: string) {
   const host = useRef<unknown>(null);
-  const { playKey, slowMo, reduced } = useChartPlay();
+  const { playKey, slowMo, reduced } = usePromoMotion();
   const prevKey = useRef('');
   const prevHeights = useRef<number[]>([]);
 
@@ -131,7 +124,7 @@ function useBarReveal(dataKey: string) {
 /** Line draws left→right; area fades in after it; dots pop in sync. */
 function useLineReveal(dataKey: string) {
   const host = useRef<unknown>(null);
-  const { playKey, slowMo, reduced } = useChartPlay();
+  const { playKey, slowMo, reduced } = usePromoMotion();
   const prevKey = useRef('');
 
   useEffect(() => {
@@ -230,7 +223,7 @@ function useLineReveal(dataKey: string) {
 /** Donut segments fill from zero one color after another, then the legend follows. */
 function useDonutReveal(dataKey: string) {
   const host = useRef<unknown>(null);
-  const { playKey, slowMo, reduced } = useChartPlay();
+  const { playKey, slowMo, reduced } = usePromoMotion();
   const prevKey = useRef('');
 
   useEffect(() => {
@@ -281,7 +274,7 @@ function useDonutReveal(dataKey: string) {
 /** Single-path sparkline draws left→right. */
 function useSparkReveal(dataKey: string) {
   const host = useRef<unknown>(null);
-  const { playKey, slowMo, reduced } = useChartPlay();
+  const { playKey, slowMo, reduced } = usePromoMotion();
 
   useEffect(() => {
     if (reduced) return;
