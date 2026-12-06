@@ -99,6 +99,12 @@ if (PROMO.enabled) {
   // false` when no real Supabase session exists. Keep the promo athlete
   // signed in regardless — and if a real account somehow slips through, kick
   // it out and restore the promo snapshot.
+  //
+  // CRITICAL: initialize() may run BEFORE this subscribe() call registers
+  // (both fire during boot). So force the promo state immediately at
+  // registration time too, not just on future store updates — otherwise the
+  // splash waits forever on isInitialized=false.
+  forcePromoAuth();
   useAuth.subscribe((s) => {
     const foreignUser = s.user != null && s.user.id !== PROMO_USER.id;
     if (!s.isAuthenticated || !s.isInitialized || foreignUser) {
@@ -106,4 +112,14 @@ if (PROMO.enabled) {
       if (foreignUser) applyPromoData();
     }
   });
+  // Re-assert after initialize()'s async getSession() resolves — it runs
+  // ~1 frame after boot and would otherwise overwrite the promo session.
+  setTimeout(() => {
+    const s = useAuth.getState();
+    const foreignUser = s.user != null && s.user.id !== PROMO_USER.id;
+    if (!s.isAuthenticated || !s.isInitialized || foreignUser) {
+      forcePromoAuth();
+      if (foreignUser) applyPromoData();
+    }
+  }, 0);
 }
