@@ -17,6 +17,7 @@ export {
 export type { RevealVariant, PromoPlayState } from './reveal';
 
 export { usePromoMotion, usePromoPop, useSweep, useRisingAnims } from './primitives';
+export { useSwipeTrail } from './swipe-trail';
 
 export { PromoMetric, usePromoCountUp, parseMetric, formatMetric } from './metric';
 export type { ParsedNumber } from './metric';
