@@ -107,7 +107,9 @@ function PromoSession({ children }: { children: React.ReactNode }) {
     return () => clearTimeout(t);
   }, [pathname]);
 
-  // Click ripple so taps read on video.
+  // Click ripple so taps read on video. Fires only on genuine taps: the
+  // pointer must go down and up within a small radius, so swipes/scrolls
+  // never leave a ripple at the touch-down spot.
   useEffect(() => {
     if (Platform.OS !== 'web' || !PROMO.clickRipple || typeof document === 'undefined') return;
     const style = document.createElement('style');
@@ -116,17 +118,36 @@ function PromoSession({ children }: { children: React.ReactNode }) {
       @keyframes nextrepPromoRipple { 0% { transform: scale(0.25); opacity: 0.95; } 100% { transform: scale(1.5); opacity: 0; } }
     `;
     document.head.appendChild(style);
+    // Taps barely move; swipes travel. 10px comfortably separates the two.
+    const MOVE_TOLERANCE_PX = 10;
+    let down: { x: number; y: number } | null = null;
     const onDown = (e: PointerEvent) => {
+      down = { x: e.clientX, y: e.clientY };
+    };
+    const ripple = (x: number, y: number) => {
       const el = document.createElement('div');
       el.className = 'nextrep-promo-ripple';
-      el.style.left = `${e.clientX}px`;
-      el.style.top = `${e.clientY}px`;
+      el.style.left = `${x}px`;
+      el.style.top = `${y}px`;
       document.body.appendChild(el);
       setTimeout(() => el.remove(), 650);
     };
+    const onUp = (e: PointerEvent) => {
+      if (!down) return;
+      const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y);
+      down = null;
+      if (moved <= MOVE_TOLERANCE_PX) ripple(e.clientX, e.clientY);
+    };
+    const onCancel = () => {
+      down = null;
+    };
     window.addEventListener('pointerdown', onDown, true);
+    window.addEventListener('pointerup', onUp, true);
+    window.addEventListener('pointercancel', onCancel, true);
     return () => {
       window.removeEventListener('pointerdown', onDown, true);
+      window.removeEventListener('pointerup', onUp, true);
+      window.removeEventListener('pointercancel', onCancel, true);
       style.remove();
     };
   }, []);
