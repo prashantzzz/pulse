@@ -20,7 +20,6 @@ import { PROMO } from './config';
 import { burstConfetti } from './confetti';
 import { resetPromoData } from './install';
 import { PromoPlayProvider, resetPromoSequence } from './reveal';
-import { useSwipeTrail } from './swipe-trail';
 import { requestProgressTab, type ProgressView } from '../lib/nav-intent';
 import { usePulse } from '../store/useStore';
 import { useAuth } from '../store/useAuth';
@@ -78,9 +77,6 @@ function PromoSession({ children }: { children: React.ReactNode }) {
     replay();
     router.replace('/(tabs)/home' as never);
   }, [replay, router]);
-
-  // Comet swipe trail (web-only recording aid, zero idle cost).
-  useSwipeTrail(true);
 
   // Keyboard shortcuts (web only).
   useEffect(() => {
