@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { useAnimatedValue } from '../../lib/useAnimatedValue';
@@ -72,6 +72,21 @@ export default function HomeScreen() {
     : undefined;
   const recentPrs = last ? [...detectPRs(last, workouts)].sort((a, b) => b.deltaPct - a.deltaPct) : [];
   const moves = nextMoves(workouts, plans, smartPlanResult.plan?.id);
+
+  // PROMO-ONLY DEMO OVERRIDE (see PROMO.demoNextPlanTitle in promo/config):
+  // point every "Start <Plan>" recommendation CTA at the demo plan without
+  // touching the engine. Only the rendered label and target plan id change.
+  const displayMoves = useMemo(() => {
+    const target = PROMO.demoNextPlanTitle;
+    if (!target) return moves;
+    const match = plans.find((p) => p.title.toLowerCase().includes(target.toLowerCase()));
+    if (!match) return moves;
+    return moves.map((m) =>
+      m.action.type === 'start-plan'
+        ? { ...m, cta: `Start ${match.title}`, action: { ...m.action, planId: match.id, planTitle: match.title } }
+        : m,
+    );
+  }, [moves, plans]);
 
   // celebrate the PR with a mount pulse
   const pulse = useAnimatedValue(0);
@@ -316,7 +331,7 @@ export default function HomeScreen() {
         <Section title="Your Next Move">
           <PromoReveal delay={90}>
           <NextMovesCarousel
-            moves={moves}
+            moves={displayMoves}
             onStartPlan={(planId) => {
               const p = plans.find((x) => x.id === planId);
               if (!p) return;

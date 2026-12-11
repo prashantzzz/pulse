@@ -49,6 +49,16 @@ export const PROMO = {
    */
   demoStreakDays: 61 as number | null,
 
+  /**
+   * PROMO-ONLY DEMO OVERRIDE. Forces every "Start <Plan>" recommendation CTA
+   * in Your Next Move to point at the plan whose title contains this string
+   * (e.g. 'Lower A'), regardless of which plan the engine picked. The engine,
+   * store and all logic keep using the true values — only the rendered CTA
+   * label and its target plan id are replaced, for footage purposes.
+   * Set to null to show the engine's real recommendation.
+   */
+  demoNextPlanTitle: 'Lower A' as string | null,
+
   // ---- promo data -----------------------------------------------------------
   /** Shift every seeded workout so the most recent session lands on today. */
   shiftToToday: true,
