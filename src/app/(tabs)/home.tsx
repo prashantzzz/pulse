@@ -74,18 +74,29 @@ export default function HomeScreen() {
   const moves = nextMoves(workouts, plans, smartPlanResult.plan?.id);
 
   // PROMO-ONLY DEMO OVERRIDE (see PROMO.demoNextPlanTitle in promo/config):
-  // point every "Start <Plan>" recommendation CTA at the demo plan without
-  // touching the engine. Only the rendered label and target plan id change.
+  // guarantee a "Start <Plan>" recommendation CTA exists and points at the
+  // demo plan without touching the engine. Existing start-plan CTAs get
+  // retargeted; if the engine emitted none (e.g. recovery day), a demo card
+  // is prepended. Only the rendered label and target plan id change.
   const displayMoves = useMemo(() => {
     const target = PROMO.demoNextPlanTitle;
     if (!target) return moves;
     const match = plans.find((p) => p.title.toLowerCase().includes(target.toLowerCase()));
     if (!match) return moves;
-    return moves.map((m) =>
+    const retargeted = moves.map((m) =>
       m.action.type === 'start-plan'
         ? { ...m, cta: `Start ${match.title}`, action: { ...m.action, planId: match.id, planTitle: match.title } }
         : m,
     );
+    if (retargeted.some((m) => m.action.type === 'start-plan')) return retargeted;
+    const demo: NextMove = {
+      kind: 'primed',
+      headline: `${match.title} is primed for growth.`,
+      detail: 'Recovered and ready — hit it fresh for your strongest session.',
+      cta: `Start ${match.title}`,
+      action: { type: 'start-plan', planId: match.id, planTitle: match.title },
+    };
+    return [demo, ...moves].slice(0, 4);
   }, [moves, plans]);
 
   // celebrate the PR with a mount pulse
