@@ -19,6 +19,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { ProgressRing } from '../../../components/ring';
 import { SetRow } from '../../../components/set-row';
 import { T } from '../../../components/Text';
+import { ExerciseThumb } from '../../../components/muscle-icon';
 import { BottomSheet, toast } from '../../../components/misc';
 import { Button, Row, Screen } from '../../../components/ui';
 import { PromoReveal } from '../../../promo/reveal';
@@ -129,10 +130,23 @@ function ExerciseAccordionCard({
           hitSlop={4}
           accessibilityRole="button"
           accessibilityLabel={isOpen ? `View ${ex.name} details` : `Expand ${ex.name}`}>
-          <View style={[styles.exNum, doneCount === totalCount && { backgroundColor: colors.accent }]}>
-            <T variant="micro" style={{ color: doneCount === totalCount ? colors.bg : colors.accent }}>
-              {doneCount}/{totalCount}
-            </T>
+          <View style={{ position: 'relative' }}>
+            <ExerciseThumb
+              exerciseId={we.exerciseId}
+              muscle={ex.muscleGroup ?? 'Core'}
+              size={34}
+              rounded={12}
+              blurred={totalCount > 0 && doneCount === totalCount}
+            />
+            {totalCount > 0 && doneCount === totalCount ? (
+              <View
+                style={styles.exThumbDone}
+                accessibilityLabel={`${doneCount} of ${totalCount} sets completed`}>
+                <T variant="micro" style={{ fontSize: 10, fontWeight: '700', color: colors.text }}>
+                  {doneCount}/{totalCount}
+                </T>
+              </View>
+            ) : null}
           </View>
           <View style={{ flex: 1 }}>
             <T variant="bodySemi">{ex.name}</T>
@@ -980,10 +994,16 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  exNum: {
-    width: 34,
-    height: 34,
+  exThumbDone: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
     borderRadius: 12,
+    // Light scrim only — the frosted photo beneath does the visual work.
+    // Keeps the count legible over bright frames.
+    backgroundColor: 'rgba(10, 11, 13, 0.28)',
     alignItems: 'center',
     justifyContent: 'center',
   },
