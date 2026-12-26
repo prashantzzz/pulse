@@ -6,6 +6,8 @@ import type { ActiveWorkout, RestTimerState, Workout } from '../types';
 export const EVENING_REMINDER_ID = 'pulse-evening-workout-reminder';
 export const ACTIVE_WORKOUT_NOTIFICATION_ID = 'pulse-active-workout-live';
 export const REST_OVER_NOTIFICATION_ID = 'pulse-rest-over';
+export const ACTIVE_WORKOUT_CHANNEL_ID = 'active-workout';
+export const DEFAULT_NOTIFICATION_CHANNEL_ID = 'default';
 
 export const EVENING_REMINDER_CATEGORY = 'evening-reminder-category';
 export const ACTIVE_WORKOUT_CATEGORY = 'active-workout-category';
@@ -239,7 +241,7 @@ export async function requestNotificationPermissions(): Promise<boolean> {
 
     if (Platform.OS === 'android') {
       // Channel 1: Scheduled daily reminders
-      await Notifications.setNotificationChannelAsync('default', {
+      await Notifications.setNotificationChannelAsync(DEFAULT_NOTIFICATION_CHANNEL_ID, {
         name: 'Workout Reminders',
         importance: Notifications.AndroidImportance.MAX,
         vibrationPattern: [0, 250, 250, 250],
@@ -249,7 +251,7 @@ export async function requestNotificationPermissions(): Promise<boolean> {
       });
 
       // Channel 2: Live active workout tracking (silent ongoing updates in notification tray)
-      await Notifications.setNotificationChannelAsync('active-workout', {
+      await Notifications.setNotificationChannelAsync(ACTIVE_WORKOUT_CHANNEL_ID, {
         name: 'Active Workout Tracker',
         importance: Notifications.AndroidImportance.LOW,
         sound: undefined,
@@ -313,7 +315,6 @@ export async function presentActiveWorkoutNotification({
         autoDismiss: false,
         sound: false,
         priority: Notifications.AndroidNotificationPriority.LOW,
-        ...(Platform.OS === 'android' ? { channelId: 'active-workout' } : {}),
         data: {
           workoutId,
           url: `/workout/${workoutId}`,
@@ -321,7 +322,11 @@ export async function presentActiveWorkoutNotification({
           isResting,
         },
       },
-      trigger: null, // update in-place immediately
+      // On Android a bare `null` trigger loses the channel and falls back to
+      // Expo's HIGH-importance fallback channel, which re-alerts on every
+      // update. A channel-aware trigger keeps updates in the silent
+      // `active-workout` channel and same-identifier updates replace in place.
+      trigger: Platform.OS === 'android' ? { channelId: ACTIVE_WORKOUT_CHANNEL_ID } : null,
     });
   } catch (err) {
     console.warn('Error presenting active workout notification:', err);
@@ -376,6 +381,11 @@ export async function dismissActiveWorkoutNotification(): Promise<void> {
   try {
     await Notifications.dismissNotificationAsync(ACTIVE_WORKOUT_NOTIFICATION_ID);
     await Notifications.cancelScheduledNotificationAsync(ACTIVE_WORKOUT_NOTIFICATION_ID);
+    const restOverId = getRestOverNotificationId();
+    if (restOverId !== ACTIVE_WORKOUT_NOTIFICATION_ID) {
+      await Notifications.dismissNotificationAsync(restOverId);
+      await Notifications.cancelScheduledNotificationAsync(restOverId);
+    }
   } catch (err) {
     console.warn('Error dismissing active workout notification:', err);
   }
@@ -398,7 +408,10 @@ export async function reconcileExpiredRestTimer(): Promise<boolean> {
     if (!curr || !rt || rt.paused || rt.targetEndTimeMs > Date.now()) return false;
     (state as { clearRestTimer?: () => void }).clearRestTimer?.();
     const updated = getStoreState()?.activeWorkout;
-    if (updated) await syncActiveWorkoutNotification(updated);
+    if (updated) {
+      await syncRestOverNotification(null, updated);
+      await syncActiveWorkoutNotification(updated);
+    }
     return true;
   } catch {
     return false;
@@ -419,6 +432,19 @@ export async function reconcileExpiredRestTimer(): Promise<boolean> {
  * the chime on every rest. When backgrounded nothing cancels, and the alert
  * sounds a few seconds after rest ends.
  */
+/**
+ * Identifier used for the scheduled rest-over alert.
+ *
+ * Android: reuse the live workout identifier so the scheduled alert replaces
+ * the sticky "Resting" notification in place even when the app is backgrounded
+ * or killed (NotificationManager.notify uses identifier as the tag).
+ * iOS: keep a dedicated identifier ? scheduling an immediate live update with
+ * the same identifier would replace a pending rest-over request.
+ */
+export function getRestOverNotificationId(platform: string = Platform.OS): string {
+  return platform === 'android' ? ACTIVE_WORKOUT_NOTIFICATION_ID : REST_OVER_NOTIFICATION_ID;
+}
+
 const REST_OVER_ALERT_DELAY_MS = 3000;
 
 export async function syncRestOverNotification(
@@ -427,23 +453,40 @@ export async function syncRestOverNotification(
 ): Promise<void> {
   if (Platform.OS === 'web') return;
   try {
-    await Notifications.cancelScheduledNotificationAsync(REST_OVER_NOTIFICATION_ID);
+    const restOverId = getRestOverNotificationId();
+    await Notifications.cancelScheduledNotificationAsync(restOverId);
     if (!rt || !workout || rt.paused) return;
     const ms = rt.targetEndTimeMs - Date.now();
     if (ms <= 0) return;
     const stripped = rt.nextSetInfo ? rt.nextSetInfo.replace(/\s*\([^)]*\)\s*$/, '').trim() : '';
+    const isAndroid = Platform.OS === 'android';
     await Notifications.scheduleNotificationAsync({
-      identifier: REST_OVER_NOTIFICATION_ID,
+      identifier: restOverId,
       content: {
-        title: `Rest over · ${workout.title}`,
+        title: `Rest over \u2014 ${workout.title}`,
         body: stripped ? `Up next: ${stripped}` : 'Time for your next set',
         sound: true,
-        data: { workoutId: workout.id, url: `/workout/${workout.id}` },
+        ...(isAndroid
+          ? {
+              categoryIdentifier: ACTIVE_WORKOUT_CATEGORY,
+              sticky: true,
+              autoDismiss: false,
+              priority: Notifications.AndroidNotificationPriority.HIGH,
+              data: {
+                workoutId: workout.id,
+                url: `/workout/${workout.id}`,
+                isPaused: false,
+                isResting: false,
+              },
+            }
+          : {
+              data: { workoutId: workout.id, url: `/workout/${workout.id}` },
+            }),
       },
       trigger: {
         type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL,
         seconds: Math.max(1, Math.ceil((ms + REST_OVER_ALERT_DELAY_MS) / 1000)),
-        ...(Platform.OS === 'android' ? { channelId: 'default' } : {}),
+        ...(isAndroid ? { channelId: DEFAULT_NOTIFICATION_CHANNEL_ID } : {}),
       },
     });
   } catch {
@@ -509,7 +552,7 @@ export async function syncWorkoutReminder(options?: SyncWorkoutReminderOptions):
       categoryIdentifier: EVENING_REMINDER_CATEGORY,
       sound: true,
       priority: Notifications.AndroidNotificationPriority.MAX,
-      ...(Platform.OS === 'android' ? { channelId: 'default' } : {}),
+      ...(Platform.OS === 'android' ? { channelId: DEFAULT_NOTIFICATION_CHANNEL_ID } : {}),
       data: {
         url: '/(tabs)/workouts',
       },
@@ -526,7 +569,7 @@ export async function syncWorkoutReminder(options?: SyncWorkoutReminderOptions):
           trigger: {
             type: Notifications.SchedulableTriggerInputTypes.DATE,
             date: tomorrowReminderTime,
-            channelId: 'default',
+            channelId: DEFAULT_NOTIFICATION_CHANNEL_ID,
           },
         });
       } else {
@@ -538,7 +581,7 @@ export async function syncWorkoutReminder(options?: SyncWorkoutReminderOptions):
             type: Notifications.SchedulableTriggerInputTypes.DAILY,
             hour,
             minute,
-            channelId: 'default',
+            channelId: DEFAULT_NOTIFICATION_CHANNEL_ID,
           },
         });
       }
@@ -551,7 +594,7 @@ export async function syncWorkoutReminder(options?: SyncWorkoutReminderOptions):
           type: Notifications.SchedulableTriggerInputTypes.DAILY,
           hour,
           minute,
-          channelId: 'default',
+          channelId: DEFAULT_NOTIFICATION_CHANNEL_ID,
         },
       });
     }

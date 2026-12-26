@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { T } from '../components/Text';
 import { toast } from '../components/misc';
+import { MotionReveal } from '../motion';
 import { EXERCISE_MAP } from '../data/exercises';
 import { hapticsSuccess } from '../lib/haptics';
 import { dismissActiveWorkoutNotification } from '../lib/notifications';
@@ -98,6 +99,10 @@ export default function GymModeScreen() {
 
   const complete = () => {
     if (isCompletingRef.current) return;
+    if (workout.paused) {
+      toast('Resume workout to complete sets');
+      return;
+    }
     const savedWeightKg = fromUserWeight(weight, weightUnit);
     patchSet(ex.id, currentSet.id, { weightKg: savedWeightKg, reps });
     completeSet(ex.id, currentSet.id);
@@ -116,6 +121,7 @@ export default function GymModeScreen() {
         router.replace(`/workout/${finished.id}/summary`);
         return;
       }
+      isCompletingRef.current = false;
     }
 
     setRestLeft(60);
@@ -127,6 +133,7 @@ export default function GymModeScreen() {
       <LinearGradient colors={[accentTint(colors.accent, 0.12), colors.bg]} style={StyleSheet.absoluteFill} />
 
       {/* minimal top bar */}
+      <MotionReveal variant="fade" observe={false}>
       <View style={[styles.top, { paddingTop: Math.max(insets.top + layout.screenTopPad, spacing.xl) }]}>
         <Pressable onPress={handleClose} hitSlop={10}>
           <Ionicons name="close" size={26} color={colors.textDim} />
@@ -136,8 +143,10 @@ export default function GymModeScreen() {
         </T>
         <View style={{ width: 26 }} />
       </View>
+      </MotionReveal>
 
       {/* current exercise */}
+      <MotionReveal variant="hero" delay={70} observe={false}>
       <View style={styles.exercise}>
         <T variant="label" accent style={{ fontSize: 12 }}>
           Current exercise
@@ -149,6 +158,7 @@ export default function GymModeScreen() {
           Set {currentSet.setIndex} of {currentEx.sets.length} · {currentEx.targetReps} reps · {ex.equipment}
         </T>
       </View>
+      </MotionReveal>
 
       {/* big numbers */}
       <View style={styles.numbers}>
@@ -192,7 +202,7 @@ export default function GymModeScreen() {
       {/* rest timer */}
       {restLeft > 0 ? (
         <View style={[styles.restBanner, { borderColor: `${colors.accent}4D` }]}>
-          <T variant="num" accent>
+          <T variant="num" accent noCount>
             {restLeft}s
           </T>
           <T variant="small" dim>
@@ -202,6 +212,7 @@ export default function GymModeScreen() {
       ) : null}
 
       {/* giant complete button */}
+      <MotionReveal delay={140} observe={false}>
       <Pressable onPress={complete} style={({ pressed }) => [styles.complete, pressed && { opacity: 0.85 }]}>
         <LinearGradient colors={[...gradients.accent]} style={StyleSheet.absoluteFill} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} />
         <Ionicons name="checkmark" size={26} color={colors.bg} />
@@ -209,6 +220,7 @@ export default function GymModeScreen() {
           Complete Set
         </T>
       </Pressable>
+      </MotionReveal>
     </View>
   );
 }

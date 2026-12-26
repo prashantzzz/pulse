@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   BackHandler,
   Pressable,
@@ -8,12 +8,16 @@ import {
   StyleSheet,
   TextInput,
   View,
+  type LayoutChangeEvent,
 } from 'react-native';
 
 import { T } from '../components/Text';
 import { BottomSheet, Stepper, toast } from '../components/misc';
 import { ExerciseThumb } from '../components/muscle-icon';
+import { DraggableDraftList, type DraftDragHandleProps } from '../components/draggable-draft-list';
+import { MuscleFilterChip } from '../components/muscle-filter-chip';
 import { Button, Card, Chip, Icon, Row, Screen, ScreenHeader, Tag } from '../components/ui';
+import { MotionReveal } from '../motion';
 import {
   EQUIPMENT_OPTIONS,
   EXERCISE_MAP,
@@ -36,6 +40,32 @@ interface DraftExercise {
 
 const REP_PRESETS = ['4-6', '6-10', '8-12', '10-15', '12-20'];
 
+/** Drops any repeated exercise ids, keeping the first occurrence. */
+function dedupeDrafts(list: DraftExercise[]): DraftExercise[] {
+  const seen = new Set<string>();
+  const next: DraftExercise[] = [];
+  for (const draft of list) {
+    if (seen.has(draft.exerciseId)) continue;
+    seen.add(draft.exerciseId);
+    next.push(draft);
+  }
+  return next;
+}
+
+function dragAccessibilityProps(drag: DraftDragHandleProps) {
+  const actions = [
+    ...(drag.onMoveUp ? [{ name: 'moveUp' as const, label: 'Move up' }] : []),
+    ...(drag.onMoveDown ? [{ name: 'moveDown' as const, label: 'Move down' }] : []),
+  ];
+  return {
+    accessibilityActions: actions.length > 0 ? actions : undefined,
+    onAccessibilityAction: (e: { nativeEvent: { actionName: string } }) => {
+      if (e.nativeEvent.actionName === 'moveUp') drag.onMoveUp?.();
+      else if (e.nativeEvent.actionName === 'moveDown') drag.onMoveDown?.();
+    },
+  };
+}
+
 export default function BuilderScreen() {
   useAccent();
   const router = useRouter();
@@ -52,14 +82,14 @@ export default function BuilderScreen() {
 
   // Form states with lazy initialization
   const [title, setTitle] = useState(() => (plan ? plan.title : ''));
-  const [drafts, setDrafts] = useState<DraftExercise[]>(() => {
+  const [initialDrafts] = useState<DraftExercise[]>(() => {
     if (plan) {
-      return plan.exercises.map((e) => ({
+      return dedupeDrafts(plan.exercises.map((e) => ({
         exerciseId: e.exerciseId,
         sets: e.sets,
         targetReps: e.targetReps,
         targetWeightKg: e.targetWeightKg ?? null,
-      }));
+      })));
     }
     if (add && EXERCISE_MAP[add]) {
       const def = usePulse.getState().exerciseDefaults[add];
@@ -72,24 +102,10 @@ export default function BuilderScreen() {
     }
     return [];
   });
+  const [drafts, setDrafts] = useState<DraftExercise[]>(() => initialDrafts.map((d) => ({ ...d })));
 
   const [initialTitle] = useState(() => (plan ? plan.title : ''));
-  const [initialDraftsJson] = useState(() => {
-    if (plan) {
-      return JSON.stringify(
-        plan.exercises.map((e) => ({
-          exerciseId: e.exerciseId,
-          sets: e.sets,
-          targetReps: e.targetReps,
-          targetWeightKg: e.targetWeightKg ?? null,
-        })),
-      );
-    }
-    if (add && EXERCISE_MAP[add]) {
-      return JSON.stringify([{ exerciseId: add, sets: 3, targetReps: '8-12', targetWeightKg: null }]);
-    }
-    return '[]';
-  });
+  const [initialDraftsJson] = useState(() => JSON.stringify(initialDrafts));
 
   // Library browser filter states
   const [query, setQuery] = useState('');
@@ -103,6 +119,61 @@ export default function BuilderScreen() {
   const [swapIndex, setSwapIndex] = useState<number | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [discardModalOpen, setDiscardModalOpen] = useState(false);
+
+  // Scroll tracking: keeps the exercise library anchored when adding/removing
+  // drafts changes the height of the section above it, and powers the drag
+  // list's edge auto-scroll.
+  const scrollRef = useRef<ScrollView>(null);
+  const scrollOffsetRef = useRef(0);
+  const scrollLimitRef = useRef(0);
+  const scrollContentHeightRef = useRef(0);
+  const scrollViewportHeightRef = useRef(0);
+  const topSectionHeightRef = useRef(0);
+  const [reorderingDrafts, setReorderingDrafts] = useState(false);
+
+  const syncScrollLimit = () => {
+    scrollLimitRef.current = Math.max(
+      0,
+      scrollContentHeightRef.current - scrollViewportHeightRef.current,
+    );
+  };
+
+  const handleTopSectionLayout = (e: LayoutChangeEvent) => {
+    const nextHeight = e.nativeEvent.layout.height;
+    const prevHeight = topSectionHeightRef.current;
+    if (prevHeight > 0 && Math.abs(nextHeight - prevHeight) > 0.5) {
+      // The section above the library grew/shrank; offset the scroll by the
+      // same amount so the library row under the user's finger stays put.
+      const nextOffset = Math.max(0, scrollOffsetRef.current + (nextHeight - prevHeight));
+      scrollOffsetRef.current = nextOffset;
+      scrollRef.current?.scrollTo({ y: nextOffset, animated: false });
+    }
+    topSectionHeightRef.current = nextHeight;
+  };
+
+  const reorderDrafts = (orderedIds: string[]) => {
+    setDrafts((prev) => {
+      const byId = new Map(prev.map((d) => [d.exerciseId, d] as const));
+      const next: DraftExercise[] = [];
+      for (const id of orderedIds) {
+        const item = byId.get(id);
+        if (!item) continue;
+        byId.delete(id);
+        next.push(item);
+      }
+      for (const d of prev) {
+        if (byId.has(d.exerciseId)) {
+          byId.delete(d.exerciseId);
+          next.push(d);
+        }
+      }
+      const unchanged =
+        next.length === prev.length && next.every((d, i) => d === prev[i]);
+      return unchanged ? prev : next;
+    });
+    setEditingIndex(null);
+    setSwapIndex(null);
+  };
 
   // Track if any changes have been made
   const isDirty = useMemo(() => {
@@ -158,15 +229,19 @@ export default function BuilderScreen() {
       toast('Exercise removed from workout');
     } else {
       const def = exerciseDefaults[exerciseId];
-      setDrafts((prev) => [
-        ...prev,
-        {
-          exerciseId,
-          sets: 3,
-          targetReps: def?.reps != null ? String(def.reps) : '8-12',
-          targetWeightKg: def?.weightKg ?? null,
-        },
-      ]);
+      setDrafts((prev) => {
+        // Guard against rapid double-taps / stale closures adding duplicates.
+        if (prev.some((d) => d.exerciseId === exerciseId)) return prev;
+        return [
+          ...prev,
+          {
+            exerciseId,
+            sets: 3,
+            targetReps: def?.reps != null ? String(def.reps) : '8-12',
+            targetWeightKg: def?.weightKg ?? null,
+          },
+        ];
+      });
       toast('Exercise added to workout');
     }
   };
@@ -202,14 +277,15 @@ export default function BuilderScreen() {
   };
 
   const save = () => {
-    if (drafts.length === 0) {
+    const uniqueDrafts = dedupeDrafts(drafts);
+    if (uniqueDrafts.length === 0) {
       toast('Add at least one exercise to your plan');
       return;
     }
 
     const uniqueMuscles = [
       ...new Set(
-        drafts
+        uniqueDrafts
           .map((d) => EXERCISE_MAP[d.exerciseId]?.muscleGroup)
           .filter((m): m is MuscleGroup => Boolean(m)),
       ),
@@ -221,7 +297,7 @@ export default function BuilderScreen() {
         ...plan,
         title: title.trim() || plan.title,
         muscles: uniqueMuscles.length > 0 ? uniqueMuscles : plan.muscles,
-        exercises: drafts.map((d) => ({
+        exercises: uniqueDrafts.map((d) => ({
           exerciseId: d.exerciseId,
           sets: d.sets,
           targetReps: d.targetReps,
@@ -243,7 +319,7 @@ export default function BuilderScreen() {
       title: title.trim() || 'Custom Workout',
       emoji: '💪',
       muscles: uniqueMuscles.length > 0 ? uniqueMuscles : ['Chest', 'Back'],
-      exercises: drafts.map((d) => ({
+      exercises: uniqueDrafts.map((d) => ({
         exerciseId: d.exerciseId,
         sets: d.sets,
         targetReps: d.targetReps,
@@ -261,10 +337,37 @@ export default function BuilderScreen() {
 
   const editingDraft = editingIndex != null ? drafts[editingIndex] : undefined;
   const swapEx = swapIndex != null ? EXERCISE_MAP[drafts[swapIndex]?.exerciseId] : undefined;
+  const swapCandidates = useMemo(() => {
+    if (swapIndex == null || !swapEx) return [];
+    const added = new Set(drafts.map((d) => d.exerciseId));
+    // Block duplicates within the same plan before slicing to the top matches.
+    return swapOptions(swapEx, 20)
+      .filter((alt) => !added.has(alt.id))
+      .slice(0, 5);
+  }, [drafts, swapEx, swapIndex]);
 
   return (
     <View style={{ flex: 1 }}>
-      <Screen scroll contentStyle={{ paddingBottom: 60, paddingTop: spacing.sm }}>
+      <Screen
+        scroll
+        scrollRef={scrollRef}
+        scrollProps={{
+          scrollEventThrottle: 16,
+          bounces: !reorderingDrafts,
+          overScrollMode: reorderingDrafts ? 'never' : 'auto',
+          onScroll: (e) => {
+            scrollOffsetRef.current = e.nativeEvent.contentOffset.y;
+          },
+          onContentSizeChange: (_w, h) => {
+            scrollContentHeightRef.current = h;
+            syncScrollLimit();
+          },
+          onLayout: (e) => {
+            scrollViewportHeightRef.current = e.nativeEvent.layout.height;
+            syncScrollLimit();
+          },
+        }}
+        contentStyle={{ paddingBottom: 60, paddingTop: spacing.sm }}>
         {/* Header */}
         <ScreenHeader
           title={plan ? 'Edit Plan' : 'Build Workout Plan'}
@@ -277,7 +380,8 @@ export default function BuilderScreen() {
         />
 
         {/* Workout Details Card */}
-        <View style={styles.topSection}>
+        <MotionReveal delay={60} observe={false}>
+        <View style={styles.topSection} testID="builder-details-card" onLayout={handleTopSectionLayout}>
           <View style={styles.nameHeader}>
             <Row align="space-between">
               <T variant="label" dim>
@@ -315,7 +419,7 @@ export default function BuilderScreen() {
               </T>
               {drafts.length > 0 ? (
                 <T variant="micro" muted>
-                  Tap sets to edit
+                  {drafts.length > 1 ? 'Hold to reorder · Tap sets to edit' : 'Tap sets to edit'}
                 </T>
               ) : null}
             </Row>
@@ -328,17 +432,39 @@ export default function BuilderScreen() {
                 </T>
               </View>
             ) : (
-              <View style={{ gap: 8 }}>
-                {drafts.map((d, i) => {
+              <DraggableDraftList
+                items={drafts}
+                onReorder={reorderDrafts}
+                onDragStateChange={setReorderingDrafts}
+                scrollRef={scrollRef}
+                scrollOffsetRef={scrollOffsetRef}
+                scrollLimitRef={scrollLimitRef}
+                renderItem={(d, i, drag) => {
                   const e = EXERCISE_MAP[d.exerciseId];
                   if (!e) return null;
                   return (
-                    <View key={`${d.exerciseId}-${i}`} style={styles.draftRow}>
-                      <ExerciseThumb exerciseId={d.exerciseId} muscle={e.muscleGroup} size={40} />
+                    <View style={[styles.draftRow, drag.dragging && { borderColor: colors.accent }]}>
+                      <Pressable
+                        onPress={() => router.push(`/exercise/${d.exerciseId}` as never)}
+                        onLongPress={drag.onLongPress}
+                        onPressOut={drag.onPressOut}
+                        delayLongPress={300}
+                        hitSlop={4}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Open ${e.name}`}
+                        accessibilityHint={drag.dragEnabled ? 'Tap for details, press and hold to reorder' : 'Tap for exercise details'}>
+                        <ExerciseThumb exerciseId={d.exerciseId} muscle={e.muscleGroup} size={40} />
+                      </Pressable>
                       <View style={{ flex: 1, gap: 2 }}>
                         <Pressable
                           onPress={() => router.push(`/exercise/${d.exerciseId}` as never)}
-                          hitSlop={4}>
+                          onLongPress={drag.onLongPress}
+                          onPressOut={drag.onPressOut}
+                          delayLongPress={300}
+                          hitSlop={4}
+                          accessibilityLabel={`${e.name}, exercise ${i + 1} of ${drafts.length}`}
+                          accessibilityHint={drag.dragEnabled ? 'Press and hold to reorder' : undefined}
+                          {...dragAccessibilityProps(drag)}>
                           <Row gap={4} align="center">
                             <T variant="bodySemi" numberOfLines={1} style={{ flex: 1, fontSize: 14 }}>
                               {i + 1}. {e.name}
@@ -346,7 +472,12 @@ export default function BuilderScreen() {
                             <Ionicons name="information-circle-outline" size={14} color={colors.textDim} />
                           </Row>
                         </Pressable>
-                        <Pressable onPress={() => setEditingIndex(i)} hitSlop={4}>
+                        <Pressable
+                          onPress={() => setEditingIndex(i)}
+                          onLongPress={drag.onLongPress}
+                          onPressOut={drag.onPressOut}
+                          delayLongPress={300}
+                          hitSlop={4}>
                           <Row gap={6} align="center">
                             <View style={styles.setsPill}>
                               <T variant="micro" accent style={{ fontWeight: '700' }}>
@@ -375,16 +506,18 @@ export default function BuilderScreen() {
                       </Pressable>
                     </View>
                   );
-                })}
-              </View>
+                }}
+              />
             )}
           </View>
         </View>
+        </MotionReveal>
 
         {/* Divider */}
         <View style={styles.sectionDivider} />
 
         {/* Exercise Library Browser Section */}
+        <MotionReveal delay={120} observe={false}>
         <View style={{ marginTop: spacing.md }}>
           <Row align="space-between" style={{ marginBottom: spacing.xs }}>
             <View>
@@ -420,21 +553,22 @@ export default function BuilderScreen() {
             ) : null}
           </View>
 
-          {/* Muscle category pills */}
+          {/* Muscle category chips with cropped square heatmaps */}
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
             style={{ flexGrow: 0, marginVertical: spacing.xs }}
             contentContainerStyle={styles.pillRow}>
-            <Chip
+            <MuscleFilterChip
               label="All"
               selected={selectedMuscle === 'All'}
               onPress={() => setSelectedMuscle('All')}
             />
             {MUSCLE_GROUPS.map((m) => (
-              <Chip
+              <MuscleFilterChip
                 key={m}
                 label={m}
+                muscle={m}
                 selected={selectedMuscle === m}
                 onPress={() => setSelectedMuscle(m)}
               />
@@ -443,10 +577,11 @@ export default function BuilderScreen() {
 
           {/* Exercise Items List */}
           <View style={{ marginTop: spacing.sm, gap: spacing.sm }}>
-            {libraryResults.map((ex) => {
+            {libraryResults.map((ex, li) => {
               const isAdded = drafts.some((d) => d.exerciseId === ex.id);
               return (
-                <View key={ex.id} style={styles.libraryRow}>
+                <MotionReveal key={ex.id} variant="row" delay={Math.min(li, 8) * 40} observe={false}>
+                <View style={styles.libraryRow}>
                   {/* Tapping the info section opens /exercise/${id} */}
                   <Pressable
                     onPress={() => router.push(`/exercise/${ex.id}` as never)}
@@ -468,6 +603,8 @@ export default function BuilderScreen() {
                   {/* Add / Added toggle button */}
                   <Pressable
                     onPress={() => toggleExercise(ex.id)}
+                    accessibilityRole="button"
+                    accessibilityLabel={isAdded ? `Remove ${ex.name} from workout` : `Add ${ex.name} to workout`}
                     style={({ pressed }) => [
                       styles.addToggleBtn,
                       isAdded ? styles.addToggleBtnActive : styles.addToggleBtnInactive,
@@ -488,6 +625,7 @@ export default function BuilderScreen() {
                     </T>
                   </Pressable>
                 </View>
+                </MotionReveal>
               );
             })}
 
@@ -508,6 +646,7 @@ export default function BuilderScreen() {
             ) : null}
           </View>
         </View>
+        </MotionReveal>
       </Screen>
 
       {/* Filter BottomSheet */}
@@ -666,36 +805,43 @@ export default function BuilderScreen() {
           Replace with a similar exercise — sets and target reps stay preserved.
         </T>
         <View style={{ gap: spacing.xs }}>
-          {swapEx
-            ? swapOptions(swapEx, 5).map((alt) => (
-                <Pressable
-                  key={alt.id}
-                  onPress={() => {
-                    if (swapIndex != null) {
-                      setDrafts((prev) =>
-                        prev.map((d, i) =>
-                          i === swapIndex ? { ...d, exerciseId: alt.id } : d,
-                        ),
-                      );
-                    }
+          {swapCandidates.map((alt) => (
+            <Pressable
+              key={alt.id}
+              accessibilityLabel={`Swap to ${alt.name}`}
+              onPress={() => {
+                if (swapIndex != null) {
+                  const duplicate = drafts.some(
+                    (d, i) => i !== swapIndex && d.exerciseId === alt.id,
+                  );
+                  if (duplicate) {
+                    toast(`${alt.name} is already in this workout`);
                     setSwapIndex(null);
-                    toast(`Swapped to ${alt.name}`);
-                  }}
-                  style={styles.swapRow}>
-                  <ExerciseThumb exerciseId={alt.id} muscle={alt.muscleGroup} size={36} />
-                  <View style={{ flex: 1 }}>
-                    <T variant="bodySemi" style={{ fontSize: 14 }}>
-                      {alt.name}
-                    </T>
-                    <T variant="micro" muted>
-                      {alt.equipment} · {alt.muscleGroup}
-                    </T>
-                  </View>
-                  <Ionicons name="swap-horizontal" size={18} color={colors.accent} />
-                </Pressable>
-              ))
-            : null}
-          {swapEx && swapOptions(swapEx, 5).length === 0 ? (
+                    return;
+                  }
+                  setDrafts((prev) =>
+                    prev.map((d, i) =>
+                      i === swapIndex ? { ...d, exerciseId: alt.id } : d,
+                    ),
+                  );
+                }
+                setSwapIndex(null);
+                toast(`Swapped to ${alt.name}`);
+              }}
+              style={styles.swapRow}>
+              <ExerciseThumb exerciseId={alt.id} muscle={alt.muscleGroup} size={36} />
+              <View style={{ flex: 1 }}>
+                <T variant="bodySemi" style={{ fontSize: 14 }}>
+                  {alt.name}
+                </T>
+                <T variant="micro" muted>
+                  {alt.equipment} · {alt.muscleGroup}
+                </T>
+              </View>
+              <Ionicons name="swap-horizontal" size={18} color={colors.accent} />
+            </Pressable>
+          ))}
+          {swapEx && swapCandidates.length === 0 ? (
             <T variant="small" dim center style={{ paddingVertical: spacing.md }}>
               No similar exercise found.
             </T>

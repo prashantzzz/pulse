@@ -22,6 +22,7 @@ import { SetRow } from '../../../components/set-row';
 import { T } from '../../../components/Text';
 import { BottomSheet, toast } from '../../../components/misc';
 import { Button, Row, Screen } from '../../../components/ui';
+import { MotionReveal, useEntranceActive, useSweep } from '../../../motion';
 import { AnimatedChevron, CollapsibleContent } from '../../../components/collapsible';
 import { EXERCISE_MAP } from '../../../data/exercises';
 import { formatDuration } from '../../../lib/format';
@@ -53,7 +54,7 @@ function buildNotifKey(w: ActiveWorkout): string {
   const rt = w.restTimer;
   const isResting = !!rt && (rt.paused ? (rt.remainingSecWhenPaused ?? 0) : Math.max(0, Math.ceil((rt.targetEndTimeMs - Date.now()) / 1000))) > 0;
   const dSets = w.exercises.reduce((s, we) => s + we.sets.filter((x) => x.completed).length, 0);
-  return `${w.id}|${w.title}|${w.paused}|${dSets}|${isResting}|${rt?.paused ?? false}`;
+  return `${w.id}|${w.title}|${dSets}|${isResting}|${rt?.paused ?? false}`;
 }
 
 /** Compute and post the live workout notification. Only call when content has actually changed. */
@@ -89,6 +90,7 @@ function ExerciseAccordionCard({
   prLabel,
   nextExerciseId,
   nextIncompleteSetId,
+  disabled = false,
   onToggleExpand,
   onOpenExercise,
   onQuickComplete,
@@ -105,6 +107,8 @@ function ExerciseAccordionCard({
   prLabel?: string | null;
   nextExerciseId?: string;
   nextIncompleteSetId?: string;
+  /** Disables set tick toggles while the workout is paused. */
+  disabled?: boolean;
   onToggleExpand: () => void;
   onOpenExercise: () => void;
   onQuickComplete: (exerciseId: string, setId: string) => void;
@@ -194,9 +198,9 @@ function ExerciseAccordionCard({
                   {isBodyweight ? 'REPS' : `${weightUnit.toUpperCase()} × REPS`}
                 </T>
               </Row>
-              {we.sets.map((s) => (
+              {we.sets.map((s, si) => (
+                <MotionReveal key={s.id} variant="row" delay={Math.min(si, 7) * 35} observe={false}>
                 <SetRow
-                  key={s.id}
                   index={s.setIndex}
                   setType={s.setType}
                   weight={s.weightKg}
@@ -206,9 +210,11 @@ function ExerciseAccordionCard({
                   isNext={!s.completed && we.id === nextExerciseId && s.id === nextIncompleteSetId}
                   isBodyweight={isBodyweight}
                   weightUnit={weightUnit}
+                  disabled={disabled}
                   onTap={() => router.push(`/workout/${workout.id}/log?exercise=${we.exerciseId}&set=${s.id}` as never)}
                   onToggle={() => onQuickComplete(we.exerciseId, s.id)}
                 />
+                </MotionReveal>
               ))}
             </>
           );
@@ -538,7 +544,7 @@ export default function ActiveWorkoutScreen() {
       clearRestTimer();
       hapticsSuccess();
       const curr = usePulse.getState().activeWorkout;
-      if (curr) {
+      if (curr && !curr.paused) {
         // Natural expiry mutates nothing else, so the store subscriber below
         // would skip (same dedup key) — post the flipped state explicitly.
         _lastNotifKey = buildNotifKey(curr);
@@ -564,11 +570,15 @@ export default function ActiveWorkoutScreen() {
   // ---------------------------------------------------------------------------
   useEffect(() => {
     // Subscribe to Zustand store — fires on state mutations only, not renders
-    const unsub = usePulse.subscribe((state) => {
+    const unsub = usePulse.subscribe((state, prevState) => {
       const curr = state.activeWorkout;
       if (!curr || curr.id !== id) return;
+      // Pausing the workout must not trigger/update the live notification.
+      // Resuming refreshes it in case it was paused from the notification action.
+      if (curr.paused) return;
+      const resumed = Boolean(prevState.activeWorkout?.paused);
       const key = buildNotifKey(curr);
-      if (key === _lastNotifKey) return; // Content unchanged — skip
+      if (!resumed && key === _lastNotifKey) return;
       _lastNotifKey = key;
       postWorkoutNotification(curr);
     });
@@ -582,7 +592,7 @@ export default function ActiveWorkoutScreen() {
         dismissActiveWorkoutNotification();
         return;
       }
-      if (state === 'background') {
+      if (state === 'background' && !curr.paused) {
         // Always post when going to background to guarantee the notification
         // exists in the shade. Reset the key so the next foreground transition
         // (which correctly does nothing) doesn't see a stale key.
@@ -683,6 +693,11 @@ export default function ActiveWorkoutScreen() {
 
   // The plus button toggles completion so an accidental tap can be undone.
   const quickComplete = (exerciseId: string, setId: string) => {
+    if (workout.paused) {
+      hapticsLight();
+      toast('Resume workout to complete sets');
+      return;
+    }
     const we = workout.exercises.find((w) => w.exerciseId === exerciseId);
     if (!we) return;
     const setIndex = we.sets.findIndex((s) => s.id === setId);
@@ -718,13 +733,16 @@ export default function ActiveWorkoutScreen() {
         completeSet(exerciseId, setId);
         dismissActiveWorkoutNotification();
         const finished = finishWorkout();
-        if (finished) {
-          hapticsSuccess();
-          setTimeout(() => {
-            router.replace(`/workout/${finished.id}/summary`);
-          }, 250);
+        if (!finished) {
+          isCompletingWorkoutRef.current = false;
+          toast('Set complete');
           return;
         }
+        hapticsSuccess();
+        setTimeout(() => {
+          router.replace(`/workout/${finished.id}/summary`);
+        }, 250);
+        return;
       }
 
       hapticsMedium();
@@ -733,9 +751,28 @@ export default function ActiveWorkoutScreen() {
     }
   };
 
+  const handleFinishWorkout = () => {
+    if (isCompletingWorkoutRef.current) return;
+    if (doneSets === 0) {
+      hapticsLight();
+      toast('Complete at least one set to finish the workout');
+      return;
+    }
+    isCompletingWorkoutRef.current = true;
+    dismissActiveWorkoutNotification();
+    const finished = finishWorkout();
+    if (finished) {
+      hapticsSuccess();
+      router.replace(`/workout/${finished.id}/summary`);
+    } else {
+      isCompletingWorkoutRef.current = false;
+    }
+  };
+
   return (
     <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: colors.bg }}>
       {/* header */}
+      <MotionReveal observe={false}>
       <View style={styles.header}>
         <Pressable
           onPress={() => setMenuOpen(true)}
@@ -787,16 +824,19 @@ export default function ActiveWorkoutScreen() {
           </Pressable>
         </Row>
       </View>
+      </MotionReveal>
 
       {/* progress */}
+      <MotionReveal delay={90} observe={false}>
       <View style={styles.progressRow}>
         <View style={styles.progressTrack}>
-          <View style={[styles.progressFill, { width: `${pct}%`, backgroundColor: colors.accent }]} />
+          <ActiveProgressFill pct={pct} />
         </View>
         <T variant="micro" muted style={{ fontSize: 10 }}>
           {pct}%
         </T>
       </View>
+      </MotionReveal>
 
       <ScrollView
         style={{ flex: 1 }}
@@ -805,7 +845,7 @@ export default function ActiveWorkoutScreen() {
           paddingBottom: storeRestTimer && secondsLeft > 0 ? 180 : 120,
           paddingTop: layout.screenTopPad,
         }}>
-        {workout.exercises.map((we) => {
+        {workout.exercises.map((we, i) => {
           const ex = EXERCISE_MAP[we.exerciseId];
           if (!ex) return null;
           const done = we.sets.filter((s) => s.completed).length;
@@ -814,8 +854,8 @@ export default function ActiveWorkoutScreen() {
           const nextIncompleteSet = we.sets.find((x) => !x.completed);
 
           return (
+            <MotionReveal key={we.id} delay={130 + Math.min(i, 8) * 70} observe={false}>
             <ExerciseAccordionCard
-              key={we.id}
               we={we}
               workout={workout}
               ex={ex}
@@ -827,6 +867,7 @@ export default function ActiveWorkoutScreen() {
               prLabel={prLabels.get(we.exerciseId) ?? null}
               nextExerciseId={nextExercise?.id}
               nextIncompleteSetId={nextIncompleteSet?.id}
+              disabled={workout.paused}
               onToggleExpand={() => toggleExpanded(isOpen ? null : we.id)}
               onOpenExercise={() =>
                 router.push({
@@ -836,6 +877,7 @@ export default function ActiveWorkoutScreen() {
               }
               onQuickComplete={quickComplete}
             />
+            </MotionReveal>
           );
         })}
       </ScrollView>
@@ -864,6 +906,7 @@ export default function ActiveWorkoutScreen() {
       />
 
       {/* bottom bar */}
+      <MotionReveal delay={200} observe={false}>
       <View style={styles.bottomBar}>
         <ProgressRing size={44} strokeWidth={5} progress={pct} color={pct === 100 ? colors.success : colors.accent}>
           <T variant="micro" style={{ fontSize: 9, color: pct === 100 ? colors.success : colors.text }}>
@@ -881,18 +924,10 @@ export default function ActiveWorkoutScreen() {
         <Button
           label={pct === 100 ? 'Complete' : 'Finish Workout'}
           size="md"
-          onPress={() => {
-            if (isCompletingWorkoutRef.current) return;
-            isCompletingWorkoutRef.current = true;
-            dismissActiveWorkoutNotification();
-            const finished = finishWorkout();
-            if (finished) {
-              hapticsSuccess();
-              router.replace(`/workout/${finished.id}/summary`);
-            }
-          }}
+          onPress={handleFinishWorkout}
         />
       </View>
+      </MotionReveal>
 
       {/* back / menu sheet — pausing, saving, or discarding is always explicit */}
       <BottomSheet visible={menuOpen} onClose={() => setMenuOpen(false)} title={workout.paused ? 'Workout paused' : 'Workout options'}>
@@ -914,13 +949,7 @@ export default function ActiveWorkoutScreen() {
             full
             onPress={() => {
               setMenuOpen(false);
-              dismissActiveWorkoutNotification();
-              const finished = finishWorkout();
-              if (finished) {
-                hapticsSuccess();
-                isCompletingWorkoutRef.current = true;
-                router.replace(`/workout/${finished.id}/summary`);
-              }
+              handleFinishWorkout();
             }}
           />
           <Pressable
@@ -941,6 +970,21 @@ export default function ActiveWorkoutScreen() {
       </BottomSheet>
     </SafeAreaView>
   );
+}
+
+/** Sweeps the workout completion fill on first visit and on set completion. */
+function ActiveProgressFill({ pct }: { pct: number }) {
+  const active = useEntranceActive();
+  const anim = useSweep(pct, {
+    replayMs: 720,
+    updateMs: 420,
+    replayDelayMs: 120,
+  });
+  if (!active) {
+    return <View style={[styles.progressFill, { width: `${pct}%`, backgroundColor: colors.accent }]} />;
+  }
+  const width = anim.interpolate({ inputRange: [0, 100], outputRange: ['0%', '100%'] });
+  return <Animated.View style={[styles.progressFill, { width, backgroundColor: colors.accent }]} />;
 }
 
 const styles = StyleSheet.create({

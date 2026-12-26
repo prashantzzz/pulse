@@ -1,4 +1,4 @@
-import { resolveLaunchRoute } from '../launch';
+import { resolveLaunchRoute, shouldMountAppShell } from '../launch';
 
 describe('resolveLaunchRoute (splash → first screen)', () => {
   it('resumes an in-progress workout, otherwise routes by auth/onboarding state', () => {
@@ -22,5 +22,46 @@ describe('resolveLaunchRoute (splash → first screen)', () => {
     expect(
       resolveLaunchRoute({ isAuthenticated: true, onboarded: true, activeWorkoutId: 'aw-123' }),
     ).toBe('/workout/aw-123');
+  });
+});
+
+
+describe('shouldMountAppShell (auth verification gate)', () => {
+  it('waits for fonts/hydration and for verification on normal routes', () => {
+    expect(
+      shouldMountAppShell({
+        fontsLoaded: false,
+        hydrated: true,
+        isVerifyingUser: false,
+        isAuthCallbackRoute: false,
+      }),
+    ).toBe(false);
+    expect(
+      shouldMountAppShell({
+        fontsLoaded: true,
+        hydrated: false,
+        isVerifyingUser: false,
+        isAuthCallbackRoute: false,
+      }),
+    ).toBe(false);
+    expect(
+      shouldMountAppShell({
+        fontsLoaded: true,
+        hydrated: true,
+        isVerifyingUser: true,
+        isAuthCallbackRoute: false,
+      }),
+    ).toBe(false);
+  });
+
+  it('keeps the auth callback route mounted while verification runs', () => {
+    expect(
+      shouldMountAppShell({
+        fontsLoaded: true,
+        hydrated: true,
+        isVerifyingUser: true,
+        isAuthCallbackRoute: true,
+      }),
+    ).toBe(true);
   });
 });

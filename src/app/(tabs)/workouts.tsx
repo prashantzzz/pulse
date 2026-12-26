@@ -11,6 +11,7 @@ import { ExerciseThumb, planIcon } from '../../components/muscle-icon';
 import { Button, Card, Chip, Row, Screen, Segmented, Tag } from '../../components/ui';
 import { DraggablePlanList } from '../../components/draggable-plan-list';
 import { AnimatedChevron, CollapsibleContent, animateLayout } from '../../components/collapsible';
+import { MotionReveal } from '../../motion';
 import { EXERCISE_MAP } from '../../data/exercises';
 import {
   PROGRAM_TEMPLATES,
@@ -158,6 +159,7 @@ export default function WorkoutsScreen() {
       onSwipeLeft={() => router.navigate('/(tabs)/progress' as never)}
       contentStyle={{ paddingBottom: layout.tabContentBottomPad, paddingTop: layout.screenTopPad }}>
       {/* Header */}
+      <MotionReveal observe={false}>
       <Row align="space-between" style={{ marginBottom: spacing.md }}>
         <View style={{ flex: 1 }}>
           <T variant="h2">My Workouts</T>
@@ -187,6 +189,7 @@ export default function WorkoutsScreen() {
           </Pressable>
         </Row>
       </Row>
+      </MotionReveal>
 
       {/* Main Tabs: My Plans | Templates */}
       <Segmented options={['My Plans', 'Templates']} value={tab} onChange={setTab} />
@@ -261,10 +264,12 @@ export default function WorkoutsScreen() {
               </T>
             </Row>
 
+            <MotionReveal variant="hero" delay={80} observe={false}>
             <RecommendedHeroCard
               recommendation={recommendation}
               onUse={() => handleApplyTemplate(recommendation.modifiedTemplate)}
             />
+            </MotionReveal>
           </View>
 
           {/* Bottom Section: All Templates Browser */}
@@ -312,12 +317,13 @@ export default function WorkoutsScreen() {
 
             {/* Template Cards List */}
             <View style={{ marginTop: spacing.xs, gap: spacing.lg }}>
-              {filteredTemplates.map((template) => (
-                <TemplateCard
-                  key={template.id}
-                  template={template}
-                  onUse={() => handleApplyTemplate(template)}
-                />
+              {filteredTemplates.map((template, i) => (
+                <MotionReveal key={`${expFilter}|${daysFilter}|${template.id}`} delay={Math.min(i, 6) * 70}>
+                  <TemplateCard
+                    template={template}
+                    onUse={() => handleApplyTemplate(template)}
+                  />
+                </MotionReveal>
               ))}
 
               {filteredTemplates.length === 0 ? (
@@ -470,36 +476,46 @@ function RecommendedHeroCard({
       {/* Header Banner */}
       <View style={styles.templateHeader}>
         <Row align="space-between">
-          <Row gap={6} wrap style={{ flex: 1 }}>
-            <Tag label="Recommended Pick" color={colors.gold} bg={colors.goldSoft} />
-            <Tag label={template.experience} color={colors.accent} bg={colors.accentSoft} />
-            <Tag label={`${template.daysPerWeek} Days`} color={colors.textDim} bg={colors.surface3} />
-            <Tag label={recommendation.emphasisBadge} color={colors.cyan} bg={`${colors.cyan}1E`} />
-          </Row>
+          <MotionReveal observe={false} delay={200} style={{ flex: 1 }}>
+            <Row gap={6} wrap style={{ flex: 1 }}>
+              <Tag label="Recommended Pick" color={colors.gold} bg={colors.goldSoft} />
+              <Tag label={template.experience} color={colors.accent} bg={colors.accentSoft} />
+              <Tag label={`${template.daysPerWeek} Days`} color={colors.textDim} bg={colors.surface3} />
+              <Tag label={recommendation.emphasisBadge} color={colors.cyan} bg={`${colors.cyan}1E`} />
+            </Row>
+          </MotionReveal>
           <T variant="micro" muted>
             {template.durationLabel}
           </T>
         </Row>
 
-        <T variant="h2" style={{ marginTop: 12 }}>
-          {template.title}
-        </T>
+        <MotionReveal observe={false} delay={240}>
+          <T variant="h2" style={{ marginTop: 12 }}>
+            {template.title}
+          </T>
+        </MotionReveal>
 
-        <T variant="small" dim style={{ marginTop: 4, lineHeight: 19 }}>
-          {recommendation.emphasisDescription}
-        </T>
+        <MotionReveal observe={false} delay={280}>
+          <T variant="small" dim style={{ marginTop: 4, lineHeight: 19 }}>
+            {recommendation.emphasisDescription}
+          </T>
+        </MotionReveal>
 
-        <Row gap={4} wrap style={{ marginTop: 10 }}>
-          {allMuscles.map((m) => (
-            <Tag key={m} label={m} color={colors.textDim} bg={colors.surface3} />
-          ))}
-        </Row>
+        <MotionReveal observe={false} delay={310}>
+          <Row gap={4} wrap style={{ marginTop: 10 }}>
+            {allMuscles.map((m) => (
+              <Tag key={m} label={m} color={colors.textDim} bg={colors.surface3} />
+            ))}
+          </Row>
+        </MotionReveal>
 
+        <MotionReveal observe={false} delay={340}>
         <Row align="space-between" style={{ marginTop: 10 }}>
           <T variant="micro" muted>
             {template.days.length} workouts · {totalExercises} exercises · {totalSets} weekly sets
           </T>
         </Row>
+        </MotionReveal>
       </View>
 
       {/* Plan Coaching Tips Accordion */}
@@ -549,11 +565,14 @@ function RecommendedHeroCard({
           WORKOUT DAYS ({template.days.length})
         </T>
         {template.days.map((day, idx) => (
-          <CollapsibleTemplateDay key={day.id} day={day} index={idx} />
+          <MotionReveal key={day.id} delay={360 + Math.min(idx, 6) * 50} observe={false}>
+            <CollapsibleTemplateDay day={day} index={idx} />
+          </MotionReveal>
         ))}
       </View>
 
       {/* Hero CTA Button */}
+      <MotionReveal observe={false} delay={380}>
       <View style={styles.templateFooter}>
         <Pressable
           onPress={onUse}
@@ -570,6 +589,7 @@ function RecommendedHeroCard({
           <Ionicons name="arrow-forward" size={16} color={colors.bg} />
         </Pressable>
       </View>
+      </MotionReveal>
     </View>
   );
 }
@@ -709,7 +729,9 @@ function TemplateCard({
           WORKOUT DAYS ({template.days.length})
         </T>
         {template.days.map((day, idx) => (
-          <CollapsibleTemplateDay key={day.id} day={day} index={idx} />
+          <MotionReveal key={day.id} delay={Math.min(idx, 6) * 45} observe={false}>
+            <CollapsibleTemplateDay day={day} index={idx} />
+          </MotionReveal>
         ))}
       </View>
 

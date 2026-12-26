@@ -17,8 +17,10 @@ import {
   deduplicatePlans,
   hasDuplicatePlanTitle,
   clearPlansBackup,
+  enqueueOfflineMutation,
 } from '../lib/sync';
 import { supabase } from '../lib/supabase';
+import { upsertProfile } from '../lib/profile-upsert';
 import { applyPlanOrder } from '../lib/plan-order';
 import { EXERCISE_MAP } from '../data/exercises';
 import { applyAccent, type AccentKey } from '../theme';
@@ -44,6 +46,44 @@ let uid = 1;
 function genId(prefix: string): string {
   uid += 1;
   return `${prefix}${Date.now().toString(36)}${uid}`;
+}
+
+/** Drops repeated exercise ids from a plan, keeping the first occurrence. */
+function withUniquePlanExercises<T extends WorkoutPlan>(plan: T): T {
+  const seen = new Set<string>();
+  const exercises = plan.exercises.filter((e) => {
+    if (seen.has(e.exerciseId)) return false;
+    seen.add(e.exerciseId);
+    return true;
+  });
+  if (exercises.length === plan.exercises.length) return plan;
+  return { ...plan, exercises };
+}
+
+/**
+ * Persists a profile patch (including Settings preferences such as weightUnit)
+ * to Supabase for the signed-in user. Falls back to the offline queue so a
+ * preference changed while offline is still backed up once connectivity returns.
+ */
+function syncProfileToCloud(profile: Partial<UserProfile>): void {
+  supabase.auth
+    .getUser()
+    .then(({ data: { user } }) => {
+      if (!user) return;
+      const queueOffline = () =>
+        enqueueOfflineMutation({
+          type: 'upsert_profile',
+          userId: user.id,
+          profile,
+          timestamp: Date.now(),
+        }).catch(() => {});
+      upsertProfile(user.id, profile)
+        .then((saved) => {
+          if (!saved) queueOffline();
+        })
+        .catch(() => queueOffline());
+    })
+    .catch(() => {});
 }
 
 interface PulseState {
@@ -273,17 +313,10 @@ export const usePulse = create<PulseState>()(
       setWeightUnit: (unit) => {
         set({ weightUnit: unit });
         const p = get().profile;
-        if (p) {
-          const updated = { ...p, weightUnit: unit };
-          set({ profile: updated });
-          supabase.auth.getUser().then(({ data: { user } }) => {
-            if (user) {
-              import('../lib/auth').then(({ upsertProfile }) => {
-                upsertProfile(user.id, updated).catch(() => {});
-              });
-            }
-          }).catch(() => {});
-        }
+        const updated = p ? { ...p, weightUnit: unit } : null;
+        if (updated) set({ profile: updated });
+        // Always back up the preference, even if no local profile exists yet.
+        syncProfileToCloud(updated ?? { weightUnit: unit });
       },
 
       completeOnboarding: (profile) => {
@@ -335,15 +368,7 @@ export const usePulse = create<PulseState>()(
       setProfile: (p) => {
         set((s) => {
           const updated = s.profile ? { ...s.profile, ...p } : null;
-          if (updated) {
-            supabase.auth.getUser().then(({ data: { user } }) => {
-              if (user) {
-                import('../lib/auth').then(({ upsertProfile }) => {
-                  upsertProfile(user.id, updated).catch(() => {});
-                });
-              }
-            }).catch(() => {});
-          }
+          if (updated) syncProfileToCloud(updated);
           return { profile: updated };
         });
       },
@@ -732,6 +757,9 @@ export const usePulse = create<PulseState>()(
       finishWorkout: () => {
         const { activeWorkout } = get();
         if (!activeWorkout) return null;
+        // A workout with no completed sets must not be finalized into history.
+        const hasCompletedSet = activeWorkout.exercises.some((we) => we.sets.some((st) => st.completed));
+        if (!hasCompletedSet) return null;
         // Dismiss live tracking notification immediately
         import('../lib/notifications').then(({ dismissActiveWorkoutNotification }) => dismissActiveWorkoutNotification()).catch(() => {});
         // when finishing while paused, end the workout at the pause moment so
@@ -791,9 +819,10 @@ export const usePulse = create<PulseState>()(
         if (hasDuplicatePlanTitle(get().plans, plan.title)) {
           return false;
         }
+        const uniquePlan = withUniquePlanExercises(plan);
         const nextDefs = { ...get().exerciseDefaults };
         let defsChanged = false;
-        for (const e of plan.exercises) {
+        for (const e of uniquePlan.exercises) {
           if (e.targetWeightKg != null) {
             const numReps = parseInt(e.targetReps, 10);
             nextDefs[e.exerciseId] = {
@@ -804,11 +833,11 @@ export const usePulse = create<PulseState>()(
           }
         }
         set((s) => ({
-          plans: [...s.plans, plan],
+          plans: [...s.plans, uniquePlan],
           exerciseDefaults: defsChanged ? nextDefs : s.exerciseDefaults,
         }));
         supabase.auth.getUser().then(({ data: { user } }) => {
-          if (user) pushPlanToCloud(user.id, plan).catch(() => {});
+          if (user) pushPlanToCloud(user.id, uniquePlan).catch(() => {});
         }).catch(() => {});
         return true;
       },
@@ -836,9 +865,10 @@ export const usePulse = create<PulseState>()(
         if (hasDuplicatePlanTitle(get().plans, plan.title, id)) {
           return false;
         }
+        const uniquePlan = withUniquePlanExercises(plan);
         const nextDefs = { ...get().exerciseDefaults };
         let defsChanged = false;
-        for (const e of plan.exercises) {
+        for (const e of uniquePlan.exercises) {
           if (e.targetWeightKg != null) {
             const numReps = parseInt(e.targetReps, 10);
             nextDefs[e.exerciseId] = {
@@ -849,11 +879,11 @@ export const usePulse = create<PulseState>()(
           }
         }
         set((s) => ({
-          plans: s.plans.map((p) => (p.id === id ? plan : p)),
+          plans: s.plans.map((p) => (p.id === id ? uniquePlan : p)),
           exerciseDefaults: defsChanged ? nextDefs : s.exerciseDefaults,
         }));
         supabase.auth.getUser().then(({ data: { user } }) => {
-          if (user) pushPlanToCloud(user.id, plan).catch(() => {});
+          if (user) pushPlanToCloud(user.id, uniquePlan).catch(() => {});
         }).catch(() => {});
         return true;
       },
@@ -885,9 +915,7 @@ export const usePulse = create<PulseState>()(
             pushMeasurementToCloud(user.id, m).catch(() => {});
             const cur = get().profile;
             if (cur) {
-              import('../lib/auth').then(({ upsertProfile }) => {
-                upsertProfile(user.id, { ...cur, weightKg: m.weightKg }).catch(() => {});
-              });
+              upsertProfile(user.id, { ...cur, weightKg: m.weightKg }).catch(() => {});
             }
           }
         }).catch(() => {});

@@ -1,5 +1,7 @@
-import { Text as RNText, type TextProps as RNTextProps } from 'react-native';
+import { useRef } from 'react';
+import { Text as RNText, type StyleProp, type TextProps as RNTextProps, type TextStyle } from 'react-native';
 
+import { useCountUp } from '../motion/count-up';
 import { colors, type } from '../theme';
 
 export type TextVariant = keyof typeof type;
@@ -13,6 +15,10 @@ export interface TextProps extends RNTextProps {
   accent?: boolean;
   center?: boolean;
   weight?: 'regular' | 'medium' | 'semibold' | 'bold';
+  /** Count numeric content up once on the screen's first visit. */
+  countUp?: boolean;
+  /** Keep a live numeric value static (timers, steppers, etc.). */
+  noCount?: boolean;
 }
 
 const weightMap = {
@@ -30,15 +36,29 @@ export function T({
   accent,
   center,
   weight,
+  countUp,
+  noCount,
   style,
   children,
   ...rest
 }: TextProps) {
+  const nodeRef = useRef<unknown>(null);
+  const isNumericVariant = variant === 'num' || variant === 'numLg' || variant === 'numSm';
+  const animateNumber = (isNumericVariant || Boolean(countUp)) && !noCount;
+  const shownChildren = useCountUp(children, animateNumber, nodeRef);
+  const a11yLabel =
+    rest.accessibilityLabel ??
+    (animateNumber && (typeof children === 'string' || typeof children === 'number')
+      ? String(children)
+      : undefined);
+
   return (
     <RNText
+      ref={nodeRef as never}
+      accessibilityLabel={a11yLabel}
       style={[
         type[variant],
-        // PULSE is a dark theme — light text is the default so no text ever
+        // PULSE is a dark theme - light text is the default so no text ever
         // renders invisible on a dark surface. Override with dim/muted/accent
         // or an explicit `color` (e.g. dark text on lime buttons).
         { color: colors.text },
@@ -51,7 +71,29 @@ export function T({
         style,
       ]}
       {...rest}>
-      {children}
+      {shownChildren}
     </RNText>
+  );
+}
+
+/**
+ * Drop-in metric label with the count-up treatment for typography variants
+ * that are not `num*` (headings, badges, inline percentages, etc.).
+ */
+export function MotionMetric({
+  value,
+  variant = 'body',
+  style,
+  ...rest
+}: { value: string; variant?: TextVariant; style?: StyleProp<TextStyle> } & RNTextProps) {
+  return (
+    <T
+      variant={variant}
+      countUp
+      style={[type[variant], { color: colors.text, fontVariant: ['tabular-nums'] }, style]}
+      accessibilityLabel={rest.accessibilityLabel ?? value}
+      {...rest}>
+      {value}
+    </T>
   );
 }

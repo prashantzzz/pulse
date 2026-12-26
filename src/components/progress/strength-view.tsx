@@ -2,7 +2,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { Pressable, View } from 'react-native';
 
 import { LineChart } from '../charts';
-import { T } from '../Text';
+import { MotionMetric, T } from '../Text';
+import { MotionReveal } from '../../motion';
 import { Card, Icon, Row, Section } from '../ui';
 import { EXERCISE_MAP } from '../../data/exercises';
 import { bestForExercise, consistencyPct, e1rm, strengthProgression, workoutsInLastDays } from '../../lib/stats';
@@ -126,15 +127,17 @@ export function StrengthView({
         <SummaryCard label="Regularity" value={consistencyScore != null ? `${consistencyScore}%` : '—'} icon="checkmark-done" flex1 />
       </Row>
 
-      <Pressable onPress={onOpenPicker} style={progressStyles.exercisePicker}>
-        <View style={[progressStyles.pickerIcon, { backgroundColor: colors.accentSoft }]}>
-          <Icon name="barbell-outline" size={18} color={colors.accent} />
-        </View>
-        <T variant="h3" style={{ flex: 1 }}>
-          {ex?.name ?? 'Select exercise'}
-        </T>
-        <Ionicons name="chevron-down" size={18} color={colors.textDim} />
-      </Pressable>
+      <MotionReveal variant="fade" delay={60} observe={false}>
+        <Pressable onPress={onOpenPicker} style={progressStyles.exercisePicker}>
+          <View style={[progressStyles.pickerIcon, { backgroundColor: colors.accentSoft }]}>
+            <Icon name="barbell-outline" size={18} color={colors.accent} />
+          </View>
+          <T variant="h3" style={{ flex: 1 }}>
+            {ex?.name ?? 'Select exercise'}
+          </T>
+          <Ionicons name="chevron-down" size={18} color={colors.textDim} />
+        </Pressable>
+      </MotionReveal>
 
       <TimeframeChips tf={tf} onChange={onTimeframeChange} />
 
@@ -150,10 +153,11 @@ export function StrengthView({
           </View>
           {deltaPct != null && deltaPct !== 0 ? (
             <View style={[progressStyles.deltaBadge, { backgroundColor: deltaPct > 0 ? colors.accentSoft : colors.dangerSoft }]}>
-              <T variant="micro" style={{ color: deltaPct > 0 ? colors.accent : colors.red }}>
-                {deltaPct > 0 ? '+' : ''}
-                {deltaPct}%
-              </T>
+              <MotionMetric
+                value={`${deltaPct > 0 ? '+' : ''}${deltaPct}%`}
+                variant="micro"
+                style={{ color: deltaPct > 0 ? colors.accent : colors.red }}
+              />
             </View>
           ) : null}
         </Row>
@@ -177,7 +181,8 @@ export function StrengthView({
             topSets.map((s, i) => {
               const ex = EXERCISE_MAP[s.exerciseId];
               return (
-                <Row key={s.exerciseId} align="space-between">
+                <MotionReveal key={s.exerciseId} variant="row" delay={Math.min(i, 8) * 45} observe={false}>
+                <Row align="space-between">
                   <Row gap={10} style={{ flex: 1 }}>
                     <View style={[progressStyles.rankBadge, { backgroundColor: colors.accentSoft }]}>
                       <T variant="micro" accent>
@@ -197,6 +202,7 @@ export function StrengthView({
                     {new Date(s.date).toLocaleDateString('en-US', { day: 'numeric', month: 'short' })}
                   </T>
                 </Row>
+                </MotionReveal>
               );
             })
           )}

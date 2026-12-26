@@ -1,11 +1,12 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Animated, Pressable, StyleSheet, View } from 'react-native';
 import type { Slug } from 'react-native-body-highlighter';
 
 import { MuscleLegend, MuscleMap } from '../muscle-map';
-import { T } from '../Text';
+import { MotionMetric, T } from '../Text';
+import { useEntranceActive, useRisingValue } from '../../motion';
 import { Button, Card, Row, Screen, Section } from '../ui';
 import { resolveExercise } from '../../data/exercises';
 import { anatomyLabel } from '../../lib/anatomy';
@@ -159,9 +160,7 @@ export function BodyView({
             </T>
           </View>
           <View style={[progressStyles.periodBadge, { backgroundColor: colors.accentSoft }]}>
-            <T variant="smallMedium" accent style={{ fontSize: 12 }}>
-              {journeyBadgeText}
-            </T>
+            <MotionMetric value={journeyBadgeText} variant="smallMedium" style={{ color: colors.accent, fontSize: 12 }} />
           </View>
         </Row>
         <View style={{ marginTop: spacing.md }}>
@@ -259,32 +258,84 @@ export function BodyView({
                   ? formatUserWeightWithUnit(profile.weightKg, weightUnit)
                   : '—'}
               </T>
-              <T variant="small" dim style={{ fontSize: 12, marginTop: 2 }}>
-                {measurements.length > 1 && last
-                  ? `${(last.weightKg - measurements[0].weightKg) >= 0 ? '+' : ''}${formatUserWeightWithUnit(last.weightKg - measurements[0].weightKg, weightUnit)} since start`
-                  : 'Log your first measurement'}
-              </T>
+              <MotionMetric
+                value={
+                  measurements.length > 1 && last
+                    ? `${(last.weightKg - measurements[0].weightKg) >= 0 ? '+' : ''}${formatUserWeightWithUnit(last.weightKg - measurements[0].weightKg, weightUnit)} since start`
+                    : 'Log your first measurement'
+                }
+                variant="small"
+                style={{ color: colors.textDim, fontSize: 12, marginTop: 2 }}
+              />
             </View>
             <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 4 }}>
-              {measurements.slice(-10).map((m, i, arr) => {
-                const minW = Math.min(...arr.map((x) => x.weightKg));
-                return (
-                  <View
-                    key={m.id}
-                    style={{
-                      width: 14,
-                      height: Math.min(50, 16 + (m.weightKg - minW) * 4),
-                      borderRadius: 4,
-                      backgroundColor: i === arr.length - 1 ? colors.accent : colors.surface4,
-                    }}
-                  />
-                );
-              })}
+              <WeightBars values={measurements.slice(-10).map((m) => m.weightKg)} highlightLast />
             </View>
           </Row>
         </Card>
       </Section>
     </>
+  );
+}
+
+/**
+ * Weight-history mini bars: each bar rises from the baseline left-to-right on
+ * the first visit; static on revisits / reduced motion.
+ */
+function WeightBars({ values, highlightLast }: { values: number[]; highlightLast?: boolean }) {
+  const active = useEntranceActive();
+  const minW = values.length ? Math.min(...values) : 0;
+  const heights = values.map((w) => Math.min(50, 16 + (w - minW) * 4));
+
+  if (!active) {
+    return (
+      <>
+        {heights.map((h, i) => (
+          <View
+            key={i}
+            style={{
+              width: 14,
+              height: h,
+              borderRadius: 4,
+              backgroundColor: highlightLast && i === heights.length - 1 ? colors.accent : colors.surface4,
+            }}
+          />
+        ))}
+      </>
+    );
+  }
+
+  return (
+    <>
+      {heights.map((h, i) => (
+        <RisingWeightBar
+          key={i}
+          index={i}
+          height={Math.max(4, h)}
+          color={highlightLast && i === heights.length - 1 ? colors.accent : colors.surface4}
+        />
+      ))}
+    </>
+  );
+}
+
+function RisingWeightBar({ index, height, color }: { index: number; height: number; color: string }) {
+  const anim = useRisingValue(index, { base: 120, step: 70, cap: 9, duration: 340 });
+  return (
+    <View style={{ width: 14, height: 50, justifyContent: 'flex-end' }}>
+      <Animated.View
+        style={{
+          width: 14,
+          height,
+          borderRadius: 4,
+          backgroundColor: color,
+          transform: [
+            { translateY: anim.interpolate({ inputRange: [0, 1], outputRange: [height / 2, 0] }) },
+            { scaleY: anim },
+          ],
+        }}
+      />
+    </View>
   );
 }
 

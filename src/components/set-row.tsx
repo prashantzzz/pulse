@@ -1,6 +1,9 @@
 import { Ionicons } from '@expo/vector-icons';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { useEffect, useRef } from 'react';
+import { Animated, Pressable, StyleSheet, View } from 'react-native';
 
+import { EASE, useMotionPlay, usePop, useReducedMotion } from '../motion';
+import { useAnimatedValue } from '../lib/useAnimatedValue';
 import { colors, radius } from '../theme';
 import type { SetType } from '../types';
 import { T } from './Text';
@@ -44,6 +47,7 @@ export function SetRow({
   isNext,
   isBodyweight = false,
   weightUnit: weightUnitProp,
+  disabled = false,
 }: {
   index: number;
   setType: SetType;
@@ -56,11 +60,29 @@ export function SetRow({
   isNext?: boolean;
   isBodyweight?: boolean;
   weightUnit?: 'kg' | 'lbs';
+  /** Disables completion/uncompletion toggles (e.g. while the workout is paused). */
+  disabled?: boolean;
 }) {
   const storeUnit = usePulse((s) => s.weightUnit);
   const userUnit = weightUnitProp ?? storeUnit;
 
+  // First-visit feedback: completing a set pops the check indicator and
+  // flashes the row. Revisits keep the shipped static behavior.
+  const { animate } = useMotionPlay();
+  const pop = usePop(completed, { from: 0.5, damping: 10, stiffness: 220, mass: 0.65 });
+  const flash = useAnimatedValue(0);
+  const wasCompleted = useRef(completed);
+  const reduced = useReducedMotion();
+  useEffect(() => {
+    const edge = completed && !wasCompleted.current;
+    wasCompleted.current = completed;
+    if (!animate || reduced || !edge) return;
+    flash.setValue(1);
+    Animated.timing(flash, { toValue: 0, duration: 460, easing: EASE.entrance, useNativeDriver: false }).start();
+  }, [animate, completed, flash, reduced]);
+
   const handleRowPress = () => {
+    if (disabled) return;
     if (!completed && onToggle) {
       onToggle();
     } else {
@@ -84,6 +106,19 @@ export function SetRow({
         isNext && !completed && { borderColor: colors.accent, borderWidth: 1.2 },
         pressed && { opacity: 0.85 },
       ]}>
+      {animate ? (
+        <Animated.View
+          pointerEvents="none"
+          style={[
+            StyleSheet.absoluteFill,
+            {
+              borderRadius: radius.md,
+              backgroundColor: colors.accent,
+              opacity: flash.interpolate({ inputRange: [0, 1], outputRange: [0, 0.16] }),
+            },
+          ]}
+        />
+      ) : null}
       <View style={{ width: 46, flexDirection: 'row', alignItems: 'center', gap: 4 }}>
         <T variant="smallMedium" muted style={{ fontSize: 12.5 }} numberOfLines={1}>
           {completed ? (
@@ -146,11 +181,26 @@ export function SetRow({
         )}
       </Pressable>
 
-      <Pressable onPress={onToggle ?? onTap} hitSlop={10} style={styles.toggle}>
+      <Pressable
+        onPress={disabled ? undefined : (onToggle ?? onTap)}
+        disabled={disabled}
+        hitSlop={10}
+        accessibilityRole="button"
+        accessibilityState={{ disabled, checked: completed }}
+        accessibilityLabel={completed ? 'Mark set incomplete' : 'Complete set'}
+        style={[styles.toggle, disabled && styles.toggleDisabled]}>
         {completed ? (
-          <View style={[styles.doneCircle, { backgroundColor: colors.accent }]}>
-            <Ionicons name="checkmark" size={16} color={colors.bg} />
-          </View>
+          animate ? (
+            <Animated.View style={{ transform: [{ scale: pop }] }}>
+              <View style={[styles.doneCircle, { backgroundColor: colors.accent }]}>
+                <Ionicons name="checkmark" size={16} color={colors.bg} />
+              </View>
+            </Animated.View>
+          ) : (
+            <View style={[styles.doneCircle, { backgroundColor: colors.accent }]}>
+              <Ionicons name="checkmark" size={16} color={colors.bg} />
+            </View>
+          )
         ) : (
           <View style={styles.openCircle}>
             {/* hollow tick — signals an incomplete set waiting to be logged */}
@@ -176,6 +226,7 @@ const styles = StyleSheet.create({
     minHeight: 52,
   },
   toggle: { padding: 4 },
+  toggleDisabled: { opacity: 0.35 },
   doneCircle: {
     width: 26,
     height: 26,

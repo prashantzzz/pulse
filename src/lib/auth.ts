@@ -8,9 +8,8 @@
 import * as WebBrowser from 'expo-web-browser';
 import { Platform } from 'react-native';
 import { GoogleSignin, isErrorWithCode, isSuccessResponse, statusCodes } from '@react-native-google-signin/google-signin';
-import type { Database } from './database.types';
 import { isSupabaseConfigured, supabase } from './supabase';
-import type { UserProfile } from '../types';
+import { upsertProfile, type ProfileRow } from './profile-upsert';
 import type { Session, User } from '@supabase/supabase-js';
 
 // Configure Google Sign-In for native platforms
@@ -24,7 +23,8 @@ if (Platform.OS !== 'web') {
 // Complete any auth session on web if applicable
 WebBrowser.maybeCompleteAuthSession();
 
-export type ProfileRow = Database['public']['Tables']['profiles']['Row'];
+export { upsertProfile };
+export type { ProfileRow };
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -62,6 +62,40 @@ export function buildAuthRedirectUrl(options: {
 /** Redirect URL for the current platform (see buildAuthRedirectUrl). */
 export function getAuthRedirectUrl(path = 'auth/callback'): string {
   return buildAuthRedirectUrl({ path });
+}
+
+/**
+ * True when the current browser looks like a phone/tablet. Used to hand off
+ * email-auth links that landed on the web build back to the native app.
+ */
+export function isMobileBrowserUserAgent(userAgent?: string): boolean {
+  const ua = userAgent ?? (typeof navigator !== 'undefined' ? navigator.userAgent : '');
+  return /Android|iPhone|iPad|iPod/i.test(ua);
+}
+
+/**
+ * Builds the native app deep link for an auth callback that landed on the web
+ * build (e.g. Supabase fell back to the website Site URL). Any query params and
+ * hash tokens are preserved so the app can finish signing the user in.
+ */
+export function buildAppCallbackUrlFromWebUrl(url: string): string | null {
+  if (!url) return null;
+  try {
+    const parsed = new URL(url);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null;
+    const params = extractParamsFromUrl(url);
+    const hasAuthPayload = Boolean(
+      params.code ||
+        params.token_hash ||
+        (params.access_token && params.refresh_token) ||
+        params.error ||
+        params.error_description,
+    );
+    if (!hasAuthPayload) return null;
+    return `${APP_URL_SCHEME}://auth/callback${parsed.search}${parsed.hash}`;
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -483,50 +517,6 @@ export async function fetchProfile(userId: string): Promise<ProfileRow | null> {
     return data;
   } catch (err) {
     console.warn('Network error while fetching profile:', err);
-    return null;
-  }
-}
-
-/**
- * Idempotently create or update user profile row.
- */
-export async function upsertProfile(
-  userId: string,
-  profile: Partial<UserProfile> & { display_name?: string; avatar_url?: string },
-): Promise<ProfileRow | null> {
-  if (!isSupabaseConfigured || !userId) return null;
-
-  try {
-    const payload: Database['public']['Tables']['profiles']['Insert'] = {
-      id: userId,
-      display_name: profile.display_name ?? profile.name ?? 'Athlete',
-      avatar_url: profile.avatarUrl ?? profile.avatar_url ?? null,
-      gender: profile.gender ?? 'male',
-      goal: profile.goal ?? [],
-      experience_level: profile.experience ?? 'Beginner',
-      training_frequency: profile.frequencyPerWeek ?? 3,
-      preferred_training_style: profile.style ?? [],
-      training_age_months: profile.trainingAgeMonths ?? 0,
-      equipment: profile.equipment ?? [],
-      onboarded: profile.onboarded ?? false,
-      height_cm: profile.heightCm ?? null,
-      weight_kg: profile.weightKg ?? null,
-      weight_unit: profile.weightUnit ?? null,
-    };
-
-    const { data, error } = await supabase
-      .from('profiles')
-      .upsert(payload as never)
-      .select('*')
-      .maybeSingle();
-
-    if (error) {
-      console.warn('Failed to upsert user profile:', error.message);
-      return null;
-    }
-    return data;
-  } catch (err) {
-    console.warn('Network error while upserting profile:', err);
     return null;
   }
 }

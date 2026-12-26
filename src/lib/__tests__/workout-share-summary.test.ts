@@ -50,6 +50,7 @@ import {
   WorkoutMuscleHero,
 } from '../../components/workout-muscle-hero';
 import {
+  SHARE_CARD_HUD_SAFE_AREA,
   WorkoutShareCard,
   type WorkoutShareCardHandle,
 } from '../../components/workout-share-card';
@@ -242,6 +243,12 @@ describe('WorkoutShareCard 9:16 Social Story Asset', () => {
     expect(allText).toContain('MUSCLES WORKED');
     expect(allText).not.toContain('Targeted Muscles');
     expect(allText).toContain('STRONGER EVERY REP');
+  });
+
+  it('reserves non-text HUD safe space at the top and bottom of the share card', () => {
+    expect(SHARE_CARD_HUD_SAFE_AREA.top).toBeGreaterThanOrEqual(80);
+    expect(SHARE_CARD_HUD_SAFE_AREA.bottom).toBeGreaterThanOrEqual(80);
+    expect(SHARE_CARD_HUD_SAFE_AREA.top + SHARE_CARD_HUD_SAFE_AREA.bottom).toBeLessThanOrEqual(200);
   });
 
   it('adapts volume unit dynamically to lbs mode in 9:16 share card', () => {

@@ -1,6 +1,6 @@
 import { EXERCISE_MAP, resolveExercise } from '../data/exercises';
 import { roundToPlateStep } from './plates';
-import { kgToLbs } from './units';
+import { formatUserWeightWithUnit, formatWeightWithUnit, fromUserWeight, kgToLbs, toUserWeight, type WeightUnit } from './units';
 import type { ExerciseSet, MuscleGroup, MuscleSlug, PR, Workout, WorkoutPlan, WorkoutStats } from '../types';
 
 
@@ -880,7 +880,12 @@ function safeTs(w: Workout): number {
  * `todayPlanId` is the plan offered by the home hero so both surfaces never
  * compete for the same plan.
  */
-export function nextMoves(workouts: Workout[], plans: WorkoutPlan[], todayPlanId?: string): NextMove[] {
+export function nextMoves(
+  workouts: Workout[],
+  plans: WorkoutPlan[],
+  todayPlanId?: string,
+  unit: WeightUnit = 'kg',
+): NextMove[] {
   const candidates: NextMove[] = [];
   const usedKinds = new Set<NextMoveKind>();
   const now = Date.now();
@@ -985,14 +990,17 @@ export function nextMoves(workouts: Workout[], plans: WorkoutPlan[], todayPlanId
         }
         if (bestWeight <= 0) continue;
         const exName = EXERCISE_MAP[we.exerciseId]?.name ?? we.exerciseId;
-        const targetKg = Math.round((bestWeight + 2.5) * 2) / 2; // round to nearest 0.5
+        const step = unit === 'lbs' ? 5 : 2.5;
+        const lastDisplay = toUserWeight(bestWeight, unit);
+        const targetDisplay = Math.round((lastDisplay + step) * 2) / 2; // nearest 0.5
+        const targetKg = unit === 'kg' ? targetDisplay : fromUserWeight(targetDisplay, unit);
         push({
           kind: 'overload',
           headline: `Time to push ${exName} further.`,
-          detail: `Last session: ${bestWeight} kg × ${bestReps} reps — target ${targetKg} kg or ${bestReps + 1} reps next time.`,
+          detail: `Last session: ${formatUserWeightWithUnit(bestWeight, unit)} × ${bestReps} reps — target ${formatWeightWithUnit(targetDisplay, unit)} or ${bestReps + 1} reps next time.`,
           cta: `${exName}`,
           action: { type: 'view-exercise', exerciseId: we.exerciseId, exerciseName: exName },
-          overloadTarget: { weightKg: targetKg, reps: bestReps + 1, unit: 'kg' },
+          overloadTarget: { weightKg: targetKg, reps: bestReps + 1, unit },
         });
         break overloadSearch;
       }
@@ -1108,8 +1116,13 @@ export function nextMoves(workouts: Workout[], plans: WorkoutPlan[], todayPlanId
 }
 
 /** Returns the top recommendation (backwards-compatible single-item wrapper). */
-export function nextMove(workouts: Workout[], plans: WorkoutPlan[], todayPlanId?: string): NextMove | null {
-  const moves = nextMoves(workouts, plans, todayPlanId);
+export function nextMove(
+  workouts: Workout[],
+  plans: WorkoutPlan[],
+  todayPlanId?: string,
+  unit: WeightUnit = 'kg',
+): NextMove | null {
+  const moves = nextMoves(workouts, plans, todayPlanId, unit);
   return moves.length > 0 ? moves[0] : null;
 }
 

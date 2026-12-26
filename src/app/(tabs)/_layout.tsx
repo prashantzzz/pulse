@@ -9,6 +9,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { colors, gradients, useAccent } from '../../theme';
 import { hapticsLight } from '../../lib/haptics';
+import { useAnimatedValue } from '../../lib/useAnimatedValue';
+import { EASE, MOTION, useMotionPlay, usePop, useReducedMotion } from '../../motion';
 
 // Tab switches pan left/right: each scene translates by its progress relative
 // to the active tab (-1 left … +1 right), so the incoming screen slides in from
@@ -35,6 +37,46 @@ const TAB_META: { name: RouteName; label: string; icon: React.ComponentProps<typ
   { name: 'progress', label: 'Progress', icon: 'stats-chart-outline', iconActive: 'stats-chart' },
   { name: 'profile', label: 'Profile', icon: 'person-outline', iconActive: 'person' },
 ];
+
+/** Tab icon pill - selection crossfades + pops on first-visit choreography. */
+function TabIconPill({
+  focused,
+  name,
+  nameActive,
+}: {
+  focused: boolean;
+  name: React.ComponentProps<typeof Ionicons>['name'];
+  nameActive: React.ComponentProps<typeof Ionicons>['name'];
+}) {
+  const { animate } = useMotionPlay();
+  const sel = useAnimatedValue(focused ? 1 : 0);
+  const pop = usePop(focused, { from: 0.85, damping: 12, stiffness: 240 });
+  const reduced = useReducedMotion();
+
+  useEffect(() => {
+    if (!animate || reduced) {
+      sel.setValue(focused ? 1 : 0);
+      return;
+    }
+    Animated.timing(sel, {
+      toValue: focused ? 1 : 0,
+      duration: MOTION.duration.selection,
+      easing: EASE.standard,
+      useNativeDriver: false,
+    }).start();
+  }, [focused, sel, animate, reduced]);
+
+  const backgroundColor = sel.interpolate({
+    inputRange: [0, 1],
+    outputRange: ['rgba(0, 0, 0, 0)', colors.accent],
+  });
+
+  return (
+    <Animated.View style={[styles.iconWrap, { backgroundColor, transform: [{ scale: pop }] }]}>
+      <Ionicons name={focused ? nameActive : name} size={22} color={focused ? colors.bg : colors.textDim} />
+    </Animated.View>
+  );
+}
 
 function PulseTabBar({
   state,
@@ -119,9 +161,7 @@ function PulseTabBar({
                 router.navigate(`/(tabs)/${tab.name}` as never);
               }
             }}>
-            <View style={[styles.iconWrap, focused && { backgroundColor: colors.accent }]}>
-              <Ionicons name={focused ? tab.iconActive : tab.icon} size={22} color={focused ? colors.bg : colors.textDim} />
-            </View>
+            <TabIconPill focused={focused} name={tab.icon} nameActive={tab.iconActive} />
             <T variant="micro" style={[styles.tabLabel, focused && styles.tabLabelActive]}>
               {tab.label}
             </T>

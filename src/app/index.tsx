@@ -2,10 +2,11 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
 import Head from 'expo-router/head';
 import { useEffect } from 'react';
-import { Animated, Easing, Image, StyleSheet, View } from 'react-native';
+import { Animated, Easing, Image, Platform, StyleSheet, View } from 'react-native';
 
 import { useAnimatedValue } from '../lib/useAnimatedValue';
 import { resolveLaunchRoute } from '../lib/launch';
+import { buildAppCallbackUrlFromWebUrl, isMobileBrowserUserAgent } from '../lib/auth';
 
 import { T } from '../components/Text';
 import { accentTint, colors, type, useAccent } from '../theme';
@@ -101,6 +102,20 @@ export default function SplashScreen() {
     subtitleTranslateY,
     progress,
   ]);
+
+  // If an email confirmation fell back to the website root on a phone, hand
+  // the auth tokens back to the installed app before continuing on web.
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof window === 'undefined') return;
+    if (!isMobileBrowserUserAgent()) return;
+    const appUrl = buildAppCallbackUrlFromWebUrl(window.location.href);
+    if (!appUrl) return;
+    try {
+      window.location.href = appUrl;
+    } catch {
+      // Custom-scheme launch blocked or app not installed: web flow continues.
+    }
+  }, []);
 
   useEffect(() => {
     if (!hydrated || !isInitialized || isVerifyingUser) return;

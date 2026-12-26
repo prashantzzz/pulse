@@ -37,6 +37,8 @@ import {
   setupQuickActions,
 } from '../lib/quick-actions';
 import { schedulePlayStoreUpdateCheck } from '../lib/in-app-update';
+import { shouldMountAppShell } from '../lib/launch';
+import { MotionSession } from '../motion';
 
 // react-native-web dev mode logs `Received false for a non-boolean attribute
 // collapsable` for every RN Animated component. It is harmless and never
@@ -160,7 +162,16 @@ export default function RootLayout() {
   // Register and handle home screen / app drawer quick actions (Workout, Progress).
   // `appShellReady` is exactly the condition that mounts the root Stack below, so
   // a cold-start shortcut can never navigate before the navigator exists.
-  const appShellReady = fontsLoaded && hydrated && !isVerifyingUser;
+  // Keep the auth callback route mounted while a deep-link sign-in is being
+  // verified so its async effect can finish routing the user into the app.
+  const segList = segments as string[];
+  const isAuthCallbackRoute = segList[0] === 'auth' && segList[1] === 'callback';
+  const appShellReady = shouldMountAppShell({
+    fontsLoaded,
+    hydrated,
+    isVerifyingUser,
+    isAuthCallbackRoute,
+  });
   const quickActionsReady = isQuickActionNavigationReady({
     platformOS: Platform.OS,
     appShellReady,
@@ -248,6 +259,8 @@ export default function RootLayout() {
       if (actionId === 'START_WORKOUT') {
         openRoute('/(tabs)/workouts');
       } else if (actionId === 'NEXT_REP') {
+        const beforeNext = usePulse.getState().activeWorkout;
+        if (!beforeNext || beforeNext.paused) return;
         usePulse.getState().completeNextSetAndStartRest();
         const curr = usePulse.getState().activeWorkout;
         if (curr) {
@@ -339,7 +352,7 @@ export default function RootLayout() {
         }).catch(() => {});
         usePulse.getState().clearRestTimer();
         const updated = usePulse.getState().activeWorkout;
-        if (updated) {
+        if (updated && !updated.paused) {
           import('../lib/notifications').then(({ syncActiveWorkoutNotification }) => {
             syncActiveWorkoutNotification(updated);
           }).catch(() => {});
@@ -356,7 +369,7 @@ export default function RootLayout() {
             }).catch(() => {});
             usePulse.getState().clearRestTimer();
             const latestUpdated = usePulse.getState().activeWorkout;
-            if (latestUpdated) {
+            if (latestUpdated && !latestUpdated.paused) {
               import('../lib/notifications').then(({ syncActiveWorkoutNotification }) => {
                 syncActiveWorkoutNotification(latestUpdated);
               }).catch(() => {});
@@ -440,6 +453,7 @@ export default function RootLayout() {
 
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
+      <MotionSession pathname={pathname}>
       <StatusBar style="light" />
       <Stack
         screenOptions={{
@@ -461,6 +475,7 @@ export default function RootLayout() {
         <Stack.Screen name="privacy" options={{ animation: 'slide_from_right' }} />
         <Stack.Screen name="terms" options={{ animation: 'slide_from_right' }} />
       </Stack>
+      </MotionSession>
       <ToastHost />
     </GestureHandlerRootView>
   );

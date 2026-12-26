@@ -6,7 +6,8 @@ import { Animated, Pressable, ScrollView, StyleSheet, View } from 'react-native'
 
 import { useAnimatedValue } from '../../lib/useAnimatedValue';
 
-import { T } from '../../components/Text';
+import { MotionMetric, T } from '../../components/Text';
+import { MotionReveal } from '../../motion';
 import { Avatar } from '../../components/misc';
 import { Card, horizontalSwipeLockProps, Icon, ProgressBar, Row, Screen, Section, Tag } from '../../components/ui';
 import { TodayWorkoutCard } from '../../components/workout-card';
@@ -65,7 +66,7 @@ export default function HomeScreen() {
         .find((w) => w.title === last.title)
     : undefined;
   const recentPrs = last ? [...detectPRs(last, workouts)].sort((a, b) => b.deltaPct - a.deltaPct) : [];
-  const moves = nextMoves(workouts, plans, smartPlanResult.plan?.id);
+  const moves = nextMoves(workouts, plans, smartPlanResult.plan?.id, weightUnit);
 
   // celebrate the PR with a mount pulse
   const pulse = useAnimatedValue(0);
@@ -88,29 +89,32 @@ export default function HomeScreen() {
       onSwipeLeft={() => router.navigate('/(tabs)/workouts' as never)}
       contentStyle={{ paddingBottom: layout.tabContentBottomPad, paddingTop: layout.screenTopPad }}>
       {/* header */}
-      <Row align="space-between" style={{ marginBottom: spacing.lg }}>
-        <View>
-          <T variant="h2">
-            {greeting.heading}, {firstName}
-          </T>
-          <T variant="small" dim style={{ marginTop: 2 }}>
-            {greeting.sub}
-          </T>
-        </View>
-        <Row gap={10}>
-          <View style={[styles.streakChip, { backgroundColor: colors.accentSoft, borderColor: `${colors.accent}33` }]}>
-            <Ionicons name="flame" size={16} color={colors.accent} />
-            <T variant="bodySemi" style={{ fontSize: 15, color: colors.accent }}>
-              {streak}
+      <MotionReveal observe={false}>
+        <Row align="space-between" style={{ marginBottom: spacing.lg }}>
+          <View>
+            <T variant="h2">
+              {greeting.heading}, {firstName}
+            </T>
+            <T variant="small" dim style={{ marginTop: 2 }}>
+              {greeting.sub}
             </T>
           </View>
-          <Pressable onPress={() => router.push('/profile' as never)}>
-            <Avatar name={profile?.name ?? 'Athlete'} uri={profile?.avatarUrl} size={40} hue={90} showRing={streak > 0} />
-          </Pressable>
+          <Row gap={10}>
+            <MotionReveal variant="pop" delay={70} observe={false}>
+              <View style={[styles.streakChip, { backgroundColor: colors.accentSoft, borderColor: `${colors.accent}33` }]}>
+                <Ionicons name="flame" size={16} color={colors.accent} />
+                <MotionMetric value={`${streak}`} variant="bodySemi" style={{ fontSize: 15, color: colors.accent }} />
+              </View>
+            </MotionReveal>
+            <Pressable onPress={() => router.push('/profile' as never)}>
+              <Avatar name={profile?.name ?? 'Athlete'} uri={profile?.avatarUrl} size={40} hue={90} showRing={streak > 0} />
+            </Pressable>
+          </Row>
         </Row>
-      </Row>
+      </MotionReveal>
 
       {/* today's workout hero */}
+      <MotionReveal variant="hero" delay={130} observe={false}>
       {smartPlanResult.state === 'NO_PLANS' ? (
         <View style={{ marginTop: spacing.lg }}>
           <Card key={`starter-${accentKey}`} gradient="charcoal" style={{ padding: spacing.lg, borderRadius: radius.xxl, borderWidth: 1, borderColor: `${colors.accent}33` }}>
@@ -163,6 +167,7 @@ export default function HomeScreen() {
           />
         </View>
       )}
+      </MotionReveal>
 
       {/* quick summary */}
       <Section title="Quick Summary">
@@ -242,9 +247,11 @@ export default function HomeScreen() {
                   <T variant="h3" style={{ marginTop: 2 }}>
                     {pr.exerciseName}
                   </T>
-                  <T variant="h2" accent style={{ marginTop: 2 }}>
-                    {pr.weightKg > 0 ? `${formatUserWeightWithUnit(pr.weightKg, weightUnit)} × ${pr.reps}` : `${pr.reps} reps`}
-                  </T>
+                  <MotionMetric
+                    value={pr.weightKg > 0 ? `${formatUserWeightWithUnit(pr.weightKg, weightUnit)} \u00d7 ${pr.reps}` : `${pr.reps} reps`}
+                    variant="h2"
+                    style={{ color: colors.accent, marginTop: 2 }}
+                  />
                   <T variant="small" dim style={{ marginTop: 2, fontSize: 12 }}>
                     {pr.prevWeightKg != null && pr.prevWeightKg > 0
                       ? `Previous best ${formatUserWeightWithUnit(pr.prevWeightKg, weightUnit)} × ${pr.prevReps ?? '—'} · ${pr.deltaPct > 0 ? '+' : ''}${pr.deltaPct}%`
@@ -301,6 +308,7 @@ export default function HomeScreen() {
       {/* your next move — contextual recommendations carousel */}
       {moves.length > 0 ? (
         <Section title="Your Next Move">
+          <MotionReveal delay={90}>
           <NextMovesCarousel
             moves={moves}
             onStartPlan={(planId) => {
@@ -317,6 +325,7 @@ export default function HomeScreen() {
             }}
             onBrowsePlans={() => router.navigate('/(tabs)/workouts' as never)}
           />
+          </MotionReveal>
         </Section>
       ) : null}
 
@@ -324,14 +333,19 @@ export default function HomeScreen() {
       {/* muscle focus strip */}
       <Section title="Muscle Focus" style={{ marginBottom: 20 }}>
         <Row gap={8} wrap>
-          {MUSCLE_GROUPS.slice(0, 8).map((m) => (
-            <MuscleChip key={m} label={m} />
+          {MUSCLE_GROUPS.slice(0, 8).map((m, i) => (
+            <MotionReveal key={m} variant="pop" delay={80 + i * 22} observe={false}>
+              <MuscleChip label={m} />
+            </MotionReveal>
           ))}
         </Row>
       </Section>
     </Screen>
   );
 }
+
+/** Fixed minimum height so every carousel card aligns to the same baseline. */
+const NEXT_MOVE_CARD_MIN_HEIGHT = 232;
 
 function NextMovesCarousel({
   moves,
@@ -460,35 +474,35 @@ function NextMoveCard({
   }
 
   return (
-    <Card style={{ padding: spacing.lg }}>
-      <Row gap={12} align="flex-start">
+    <Card style={{ padding: spacing.lg, minHeight: NEXT_MOVE_CARD_MIN_HEIGHT }}>
+      <Row gap={12} align="flex-start" style={{ flex: 1 }}>
         <View style={[styles.nextIcon, { backgroundColor: meta.tint }]}>
           <Ionicons name={meta.icon as any} size={20} color={meta.color} />
         </View>
-        <View style={{ flex: 1, gap: 4 }}>
-          <T variant="bodySemi" style={{ fontSize: 15 }}>
-            {move.headline}
-          </T>
-          <T variant="small" dim style={{ fontSize: 12.5 }}>
-            {move.detail}
-          </T>
-          {move.pct != null ? (
-            <View style={{ marginTop: 6 }}>
-              <Row align="space-between" style={{ marginBottom: 4 }}>
-                <T variant="micro" muted>
-                  vs all-time best
-                </T>
-                <T variant="micro" accent>
-                  {move.pct}%
-                </T>
-              </Row>
-              <ProgressBar value={move.pct} color={move.pct > 92 ? colors.accent : colors.orange} height={7} />
-            </View>
-          ) : null}
+        <View style={{ flex: 1, alignSelf: 'stretch', justifyContent: 'space-between', gap: 10 }}>
+          <View style={{ gap: 4 }}>
+            <T variant="bodySemi" style={{ fontSize: 15 }} numberOfLines={2}>
+              {move.headline}
+            </T>
+            <T variant="small" dim style={{ fontSize: 12.5 }} numberOfLines={3}>
+              {move.detail}
+            </T>
+            {move.pct != null ? (
+              <View style={{ marginTop: 6 }}>
+                <Row align="space-between" style={{ marginBottom: 4 }}>
+                  <T variant="micro" muted>
+                    vs all-time best
+                  </T>
+                  <MotionMetric value={`${move.pct}%`} variant="micro" style={{ color: colors.accent }} />
+                </Row>
+                <ProgressBar value={move.pct} color={move.pct > 92 ? colors.accent : colors.orange} height={7} />
+              </View>
+            ) : null}
+          </View>
           <Pressable
             onPress={handleAction}
             style={({ pressed }) => [styles.nextCta, { backgroundColor: colors.accent }, pressed && { opacity: 0.85 }]}>
-            <T variant="smallSemi" style={{ color: colors.bg, fontSize: 12.5 }}>
+            <T variant="smallSemi" style={{ color: colors.bg, fontSize: 12.5, flexShrink: 1 }} numberOfLines={1}>
               {move.cta}
             </T>
             <Ionicons name="arrow-forward" size={14} color={colors.bg} />
@@ -555,6 +569,7 @@ const styles = StyleSheet.create({
   },
   nextCta: {
     alignSelf: 'flex-start',
+    maxWidth: '100%',
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,

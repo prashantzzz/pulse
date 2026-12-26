@@ -1,10 +1,11 @@
 import * as Linking from 'expo-linking';
 import { useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
+import { Platform } from 'react-native';
 
 import { toast } from '../../components/misc';
 import { AuthLoadingScreen } from '../../components/auth-loading';
-import { handleAuthUrl } from '../../lib/auth';
+import { buildAppCallbackUrlFromWebUrl, handleAuthUrl, isMobileBrowserUserAgent } from '../../lib/auth';
 import { syncUserDataFromCloud } from '../../lib/sync';
 import { useAuth } from '../../store/useAuth';
 import { usePulse } from '../../store/useStore';
@@ -23,12 +24,26 @@ import { usePulse } from '../../store/useStore';
  */
 export default function AuthCallbackScreen() {
   const router = useRouter();
-  const onboarded = usePulse((s) => s.onboarded);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const processedUrlRef = useRef<string | null>(null);
+  const [mobileAppUrl] = useState<string | null>(() => {
+    if (Platform.OS !== 'web' || typeof window === 'undefined') return null;
+    if (!isMobileBrowserUserAgent()) return null;
+    return buildAppCallbackUrlFromWebUrl(window.location.href);
+  });
+
+  const openInApp = () => {
+    if (!mobileAppUrl || typeof window === 'undefined') return;
+    try {
+      window.location.href = mobileAppUrl;
+    } catch {
+      // Browser blocked the custom scheme; web login fallback still runs.
+    }
+  };
 
   useEffect(() => {
     let mounted = true;
+    let handoffTimer: ReturnType<typeof setTimeout> | null = null;
 
     async function processUrl(targetUrl: string | null) {
       if (!targetUrl || processedUrlRef.current === targetUrl) return;
@@ -40,21 +55,18 @@ export default function AuthCallbackScreen() {
         if (targetUrl.includes('type=recovery') || targetUrl.includes('reset-password')) {
           await handleAuthUrl(targetUrl).catch(() => null);
           useAuth.setState({ isVerifyingUser: false });
-          if (mounted) {
-            router.replace('/auth/reset-password' as never);
-          }
+          router.replace('/auth/reset-password' as never);
           return;
         }
 
         const session = await handleAuthUrl(targetUrl);
-        if (!mounted) return;
 
         if (session?.user) {
           toast('Signed in successfully');
           await syncUserDataFromCloud(session.user.id).catch(() => {});
           useAuth.setState({ isVerifyingUser: false });
           const isUserOnboarded = usePulse.getState().onboarded;
-          router.replace(isUserOnboarded || onboarded ? '/(tabs)/home' : '/onboarding');
+          router.replace(isUserOnboarded ? '/(tabs)/home' : '/onboarding');
           return;
         }
 
@@ -66,50 +78,76 @@ export default function AuthCallbackScreen() {
         router.replace('/auth/login' as never);
       } catch (err: unknown) {
         useAuth.setState({ isVerifyingUser: false });
-        if (!mounted) return;
         const msg = (err as { message?: string }).message ?? 'Authentication callback failed.';
-        setErrorMsg(msg);
+        if (mounted) setErrorMsg(msg);
         toast(msg);
         setTimeout(() => {
-          if (mounted) router.replace('/auth/login' as never);
+          router.replace('/auth/login' as never);
         }, 2000);
       }
     }
 
-    (async () => {
-      const webUrl = typeof window !== 'undefined' && window.location?.href ? window.location.href : null;
-      const nativeUrl = await Linking.getInitialURL().catch(() => null);
-      const initialTarget = webUrl || nativeUrl;
+    const webUrl =
+      Platform.OS === 'web' && typeof window !== 'undefined' && window.location?.href
+        ? window.location.href
+        : null;
 
-      if (initialTarget) {
-        await processUrl(initialTarget);
-        return;
-      }
+    if (mobileAppUrl) {
+      // Confirmation link landed on the website in a mobile browser: try to
+      // hand the preserved tokens back to the installed app first.
+      openInApp();
+      handoffTimer = setTimeout(() => {
+        if (!mounted) return;
+        const hidden =
+          typeof document !== 'undefined' && document.visibilityState === 'hidden';
+        if (hidden) return;
+        processUrl(webUrl);
+      }, 1200);
+    } else {
+      (async () => {
+        const nativeUrl =
+          Platform.OS === 'web' ? null : await Linking.getInitialURL().catch(() => null);
+        const initialTarget = webUrl || nativeUrl;
 
-      // No URL parameters: the user reached this screen directly or is already
-      // signed in. Send them to the right place.
-      useAuth.setState({ isVerifyingUser: false });
-      if (mounted) {
+        if (initialTarget) {
+          await processUrl(initialTarget);
+          return;
+        }
+
+        // No URL parameters: the user reached this screen directly or is already
+        // signed in. Send them to the right place.
+        useAuth.setState({ isVerifyingUser: false });
         const isUserOnboarded = usePulse.getState().onboarded;
-        router.replace(isUserOnboarded || onboarded ? '/(tabs)/home' : '/onboarding');
-      }
-    })();
+        router.replace(isUserOnboarded ? '/(tabs)/home' : '/onboarding');
+      })();
+    }
 
     // Warm start: the email link is tapped while the app is in the background.
     const subscription = Linking.addEventListener('url', ({ url }) => {
+      if (mobileAppUrl && Platform.OS === 'web') return;
       processUrl(url);
     });
 
     return () => {
       mounted = false;
+      if (handoffTimer) clearTimeout(handoffTimer);
       subscription.remove();
     };
-  }, [onboarded, router]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [router, mobileAppUrl]);
 
   return (
     <AuthLoadingScreen
-      title="Completing sign in..."
-      subtitle={errorMsg ? errorMsg : 'Setting up your profile & workouts'}
+      title={mobileAppUrl ? 'Open NextRep app' : 'Completing sign in...'}
+      subtitle={
+        errorMsg
+          ? errorMsg
+          : mobileAppUrl
+          ? 'Tap below to finish signing in on the app, or continue on web automatically.'
+          : 'Setting up your profile & workouts'
+      }
+      actionLabel={mobileAppUrl ? 'Open NextRep app' : undefined}
+      onAction={mobileAppUrl ? openInApp : undefined}
     />
   );
 }

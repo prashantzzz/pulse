@@ -15,6 +15,7 @@ import { colors, layout, radius, spacing, useAccent } from '../../../theme';
 import { hapticsLight } from '../../../lib/haptics';
 
 const RPE_OPTIONS = [6, 7, 8, 9, 10];
+const NOTES_MAX_LENGTH = 100;
 
 export default function LogSetScreen() {
   useAccent();
@@ -39,7 +40,7 @@ export default function LogSetScreen() {
     current?.reps ?? remembered?.reps ?? previousSet(workouts, exercise ?? '', current?.setIndex ?? 1)?.reps ?? 10,
   );
   const [rpe, setRpe] = useState<number | null>(current?.rpe ?? null);
-  const [notes, setNotes] = useState(current?.notes ?? '');
+  const [notes, setNotes] = useState(() => (current?.notes ?? '').slice(0, NOTES_MAX_LENGTH));
   const [platesOpen, setPlatesOpen] = useState(false);
   const [barWeight, setBarWeight] = useState(() => getBarWeight(weightUnit));
   const [platesTarget, setPlatesTarget] = useState(weight);
@@ -50,27 +51,58 @@ export default function LogSetScreen() {
   // scroll it into view so typed letters are never hidden under the keyboard.
   const scrollRef = useRef<ScrollView>(null);
   const notesFocusedRef = useRef(false);
+  const scrollTimersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
 
-  const scrollNotesIntoView = useCallback((animated = true) => {
-    requestAnimationFrame(() => {
-      scrollRef.current?.scrollToEnd({ animated });
-    });
+  const scrollNotesIntoView = useCallback((animated = true, delayMs = 0) => {
+    const run = () => {
+      requestAnimationFrame(() => {
+        scrollRef.current?.scrollToEnd({ animated });
+      });
+    };
+    if (delayMs > 0) {
+      const timer = setTimeout(() => {
+        scrollTimersRef.current = scrollTimersRef.current.filter((t) => t !== timer);
+        run();
+      }, delayMs);
+      scrollTimersRef.current.push(timer);
+      return;
+    }
+    run();
   }, []);
 
   useEffect(() => {
-    const sub = Keyboard.addListener('keyboardDidShow', () => {
+    const subs: { remove: () => void }[] = [];
+    const handleKeyboardShow = () => {
       if (!notesFocusedRef.current) return;
-      // Give the window resize (Android) / keyboard inset (iOS) a beat to
-      // settle before scrolling the notes card above the keyboard.
-      setTimeout(() => scrollNotesIntoView(true), 80);
-    });
-    return () => sub.remove();
+      // Give the window resize (Android) / keyboard inset (iOS) time to
+      // settle, then re-check once more after slower keyboard animations.
+      scrollNotesIntoView(true);
+      scrollNotesIntoView(true, 180);
+      scrollNotesIntoView(true, 360);
+    };
+    subs.push(Keyboard.addListener('keyboardDidShow', handleKeyboardShow));
+    if (Platform.OS === 'ios') {
+      subs.push(Keyboard.addListener('keyboardWillShow', handleKeyboardShow));
+    }
+    return () => {
+      subs.forEach((sub) => sub.remove());
+      scrollTimersRef.current.forEach(clearTimeout);
+      scrollTimersRef.current = [];
+    };
   }, [scrollNotesIntoView]);
 
   const handleBack = () => {
     const savedWeightKg = fromUserWeight(weight, weightUnit);
-    if (current && ex && (savedWeightKg !== current.weightKg || reps !== current.reps)) {
-      patchSet(ex.id, current.id, { weightKg: savedWeightKg, reps, rpe, notes: notes.trim() || null });
+    const normalizedNotes = notes.trim().slice(0, NOTES_MAX_LENGTH) || null;
+    const hasChanges =
+      current &&
+      ex &&
+      (savedWeightKg !== current.weightKg ||
+        reps !== current.reps ||
+        (rpe ?? null) !== (current.rpe ?? null) ||
+        normalizedNotes !== (current.notes ?? null));
+    if (current && ex && hasChanges) {
+      patchSet(ex.id, current.id, { weightKg: savedWeightKg, reps, rpe, notes: normalizedNotes });
     }
     if (router.canGoBack()) {
       router.back();
@@ -132,7 +164,8 @@ export default function LogSetScreen() {
   // pre-setting weight before starting the set or adjusting values mid-session.
   const saveOnly = () => {
     const savedWeightKg = fromUserWeight(weight, weightUnit);
-    patchSet(ex.id, current.id, { weightKg: savedWeightKg, reps, rpe, notes: notes.trim() || null });
+    const normalizedNotes = notes.trim().slice(0, NOTES_MAX_LENGTH) || null;
+    patchSet(ex.id, current.id, { weightKg: savedWeightKg, reps, rpe, notes: normalizedNotes });
     hapticsLight();
     toast('Values saved to workout');
     exitToWorkout();
@@ -266,21 +299,27 @@ export default function LogSetScreen() {
             </T>
             <TextInput
               value={notes}
-              onChangeText={setNotes}
+              onChangeText={(text) => setNotes(text.slice(0, NOTES_MAX_LENGTH))}
               placeholder="How did it feel?"
               placeholderTextColor={colors.textMuted}
               style={styles.notesInput}
               multiline
+              maxLength={NOTES_MAX_LENGTH}
+              scrollEnabled={false}
               onFocus={() => {
                 notesFocusedRef.current = true;
                 scrollNotesIntoView(true);
+                scrollNotesIntoView(true, 120);
               }}
               onBlur={() => {
                 notesFocusedRef.current = false;
               }}
               onContentSizeChange={() => {
                 // Keep the growing multiline field visible while typing.
-                if (notesFocusedRef.current) scrollNotesIntoView(false);
+                if (notesFocusedRef.current) {
+                  scrollNotesIntoView(false);
+                  scrollNotesIntoView(false, 60);
+                }
               }}
             />
           </Card>

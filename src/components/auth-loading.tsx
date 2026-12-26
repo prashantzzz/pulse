@@ -1,5 +1,5 @@
 import React from 'react';
-import { ActivityIndicator, Image, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Image, Pressable, StyleSheet, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 
 import { T } from './Text';
@@ -8,11 +8,15 @@ import { accentTint, colors, spacing, useAccent } from '../theme';
 interface AuthLoadingScreenProps {
   title?: string;
   subtitle?: string;
+  actionLabel?: string;
+  onAction?: () => void;
 }
 
 export function AuthLoadingScreen({
   title = 'Signing you in...',
   subtitle = 'Setting up your profile & workouts',
+  actionLabel,
+  onAction,
 }: AuthLoadingScreenProps) {
   useAccent();
 
@@ -42,9 +46,20 @@ export function AuthLoadingScreen({
         <T variant="h3" center style={{ marginTop: spacing.xs }}>
           {title}
         </T>
-        <T variant="small" dim center style={{ marginTop: 6, maxWidth: 260 }}>
+        <T variant="small" dim center style={{ marginTop: 6, maxWidth: 280 }}>
           {subtitle}
         </T>
+        {actionLabel && onAction ? (
+          <Pressable
+            onPress={onAction}
+            accessibilityRole="button"
+            accessibilityLabel={actionLabel}
+            style={({ pressed }) => [styles.actionBtn, pressed && { opacity: 0.85 }]}>
+            <T variant="bodySemi" style={{ color: colors.bg, fontSize: 14 }}>
+              {actionLabel}
+            </T>
+          </Pressable>
+        ) : null}
       </View>
     </View>
   );
@@ -61,6 +76,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: spacing.xl,
+  },
+  actionBtn: {
+    marginTop: spacing.xl,
+    paddingHorizontal: spacing.xl,
+    paddingVertical: 13,
+    borderRadius: 999,
+    backgroundColor: colors.accent,
   },
   logoWrap: {
     shadowOffset: { width: 0, height: 8 },

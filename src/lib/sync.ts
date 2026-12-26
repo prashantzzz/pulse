@@ -664,7 +664,7 @@ export async function flushOfflineSyncQueue(): Promise<boolean> {
         } else if (item.type === 'upsert_measurement') {
           success = await directPushMeasurementToCloud(item.userId, item.measurement);
         } else if (item.type === 'upsert_profile') {
-          const { upsertProfile } = await import('./auth');
+          const { upsertProfile } = await import('./profile-upsert');
           const res = await upsertProfile(item.userId, item.profile);
           success = !!res;
         } else if (item.type === 'push_all_plans') {

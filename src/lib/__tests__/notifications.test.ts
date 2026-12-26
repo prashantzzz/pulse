@@ -1,8 +1,11 @@
 import mockAsyncStorage from '@react-native-async-storage/async-storage/jest/async-storage-mock';
 import * as Notifications from 'expo-notifications';
+import { Platform } from 'react-native';
 import {
   ACTIVE_WORKOUT_CATEGORY,
+  ACTIVE_WORKOUT_CHANNEL_ID,
   ACTIVE_WORKOUT_NOTIFICATION_ID,
+  DEFAULT_NOTIFICATION_CHANNEL_ID,
   ACTIVE_WORKOUT_PAUSED_CATEGORY,
   ACTIVE_WORKOUT_RESTING_CATEGORY,
   EVENING_REMINDER_CATEGORY,
@@ -14,6 +17,7 @@ import {
   isReminderSuppressed,
   presentActiveWorkoutNotification,
   reconcileExpiredRestTimer,
+  getRestOverNotificationId,
   resolveNotificationRoute,
   scheduleEveningReminder,
   setupNotificationCategories,
@@ -665,7 +669,7 @@ describe('syncRestOverNotification', () => {
     expect(Notifications.scheduleNotificationAsync).toHaveBeenCalledWith({
       identifier: REST_OVER_NOTIFICATION_ID,
       content: expect.objectContaining({
-        title: 'Rest over · Push Day A',
+        title: 'Rest over \u2014 Push Day A',
         body: 'Up next: Set 2 · Bench Press',
         sound: true,
         data: expect.objectContaining({ workoutId: 'w-live-1', url: '/workout/w-live-1' }),
@@ -697,5 +701,73 @@ describe('syncRestOverNotification', () => {
 
     expect(Notifications.cancelScheduledNotificationAsync).toHaveBeenCalledTimes(4);
     expect(Notifications.scheduleNotificationAsync).not.toHaveBeenCalled();
+  });
+});
+
+describe('Android in-place notification updates', () => {
+  const originalOS = Platform.OS;
+
+  afterEach(() => {
+    (Platform as any).OS = originalOS;
+    jest.clearAllMocks();
+  });
+
+  it('uses the silent active-workout channel trigger for immediate live updates', async () => {
+    (Platform as any).OS = 'android';
+    await presentActiveWorkoutNotification({
+      workoutTitle: 'Push Day A',
+      currentSetInfo: 'Set 2 - Bench Press',
+      isPaused: false,
+      workoutId: 'w-android-1',
+    });
+
+    const call = (Notifications.scheduleNotificationAsync as jest.Mock).mock.calls[0][0];
+    expect(call.identifier).toBe(ACTIVE_WORKOUT_NOTIFICATION_ID);
+    expect(call.trigger).toEqual({ channelId: ACTIVE_WORKOUT_CHANNEL_ID });
+    expect(call.content.sound).toBe(false);
+    expect(call.content.channelId).toBeUndefined();
+  });
+
+  it('reschedules rest-over on Android by replacing the live workout notification id', async () => {
+    (Platform as any).OS = 'android';
+    const workout = { id: 'w-android-1', title: 'Push Day A' };
+    await syncRestOverNotification(
+      {
+        targetEndTimeMs: Date.now() + 90_000,
+        totalSeconds: 90,
+        exerciseName: 'Bench Press',
+        reason: 'Muscular Recovery (90s)',
+        paused: false,
+        nextSetInfo: 'Set 2 - Bench Press (80 kg x 8 reps)',
+      },
+      workout,
+    );
+
+    expect(getRestOverNotificationId('android')).toBe(ACTIVE_WORKOUT_NOTIFICATION_ID);
+    expect(getRestOverNotificationId('ios')).toBe(REST_OVER_NOTIFICATION_ID);
+    expect(Notifications.cancelScheduledNotificationAsync).toHaveBeenCalledWith(
+      ACTIVE_WORKOUT_NOTIFICATION_ID,
+    );
+    const call = (Notifications.scheduleNotificationAsync as jest.Mock).mock.calls[0][0];
+    expect(call.identifier).toBe(ACTIVE_WORKOUT_NOTIFICATION_ID);
+    expect(call.trigger).toEqual(
+      expect.objectContaining({
+        type: 'timeInterval',
+        channelId: DEFAULT_NOTIFICATION_CHANNEL_ID,
+      }),
+    );
+    expect(call.content).toEqual(
+      expect.objectContaining({
+        categoryIdentifier: ACTIVE_WORKOUT_CATEGORY,
+        sticky: true,
+        autoDismiss: false,
+        sound: true,
+        data: expect.objectContaining({
+          workoutId: 'w-android-1',
+          isPaused: false,
+          isResting: false,
+        }),
+      }),
+    );
   });
 });

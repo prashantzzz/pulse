@@ -10,7 +10,6 @@ import { AccentPreview } from '../components/accent-preview';
 import { T } from '../components/Text';
 import { BottomSheet, toast } from '../components/misc';
 import { Card, Icon, Row, Screen, ScreenHeader, Toggle } from '../components/ui';
-import { upsertProfile } from '../lib/auth';
 import { parseWorkoutsCsv, workoutsToCsv, type CsvImportResult } from '../lib/csv';
 import { isSupabaseConfigured } from '../lib/supabase';
 import { useAuth } from '../store/useAuth';
@@ -539,9 +538,6 @@ export default function SettingsScreen() {
             key={g}
             onPress={() => {
               setProfile({ gender: g });
-              if (user?.id) {
-                upsertProfile(user.id, { gender: g });
-              }
               setEditGender(false);
               toast(`Body model set to ${g}`);
             }}
@@ -568,9 +564,6 @@ export default function SettingsScreen() {
           onPress={() => {
             const updatedName = nameDraft.trim() || 'Athlete';
             setProfile({ name: updatedName });
-            if (user?.id) {
-              upsertProfile(user.id, { name: updatedName, display_name: updatedName });
-            }
             setEditName(false);
             toast('Profile updated');
           }}

@@ -1,8 +1,9 @@
 import { Ionicons } from '@expo/vector-icons';
 import { StyleSheet, View } from 'react-native';
 
-import { T } from '../Text';
+import { MotionMetric, T } from '../Text';
 import { Chip, Row } from '../ui';
+import { MotionReveal } from '../../motion';
 import { colors, radius, spacing } from '../../theme';
 
 // ---------------------------------------------------------------------------
@@ -32,11 +33,13 @@ export function TimeframeChips({
   options?: readonly ProgressTimeframe[];
 }) {
   return (
-    <Row gap={8} {...({ 'data-horizontal-scroll': 'true' } as any)}>
-      {options.map((t) => (
-        <Chip key={t} label={t} selected={tf === t} onPress={() => onChange(t)} />
-      ))}
-    </Row>
+    <MotionReveal variant="fade" observe={false}>
+      <Row gap={8} {...({ 'data-horizontal-scroll': 'true' } as any)}>
+        {options.map((t) => (
+          <Chip key={t} label={t} selected={tf === t} onPress={() => onChange(t)} />
+        ))}
+      </Row>
+    </MotionReveal>
   );
 }
 
@@ -88,15 +91,19 @@ export function SummaryCard({
   flex1?: boolean;
 }) {
   return (
-    <View style={[progressStyles.summaryCard, flex1 && { flex: 1 }]}>
-      <Ionicons name={icon} size={16} color={accent ? colors.accent : colors.textDim} />
-      <T variant="h3" style={{ color: accent ? colors.accent : colors.text, marginTop: 6 }}>
-        {value}
-      </T>
-      <T variant="micro" muted style={{ marginTop: 2 }}>
-        {label}
-      </T>
-    </View>
+    <MotionReveal variant="pop" style={flex1 ? { flex: 1 } : undefined} observe={false}>
+      <View style={[progressStyles.summaryCard, flex1 && { flex: 1 }]}>
+        <Ionicons name={icon} size={16} color={accent ? colors.accent : colors.textDim} />
+        <MotionMetric
+          value={value}
+          variant="h3"
+          style={{ color: accent ? colors.accent : colors.text, marginTop: 6 }}
+        />
+        <T variant="micro" muted style={{ marginTop: 2 }}>
+          {label}
+        </T>
+      </View>
+    </MotionReveal>
   );
 }
 

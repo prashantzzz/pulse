@@ -6,6 +6,7 @@ import { BackHandler, Pressable, ScrollView, StyleSheet, TextInput, View } from 
 import { T } from '../components/Text';
 import { BottomSheet, EmptyState, Stepper, toast } from '../components/misc';
 import { Button, Card, Icon, Row, Screen, ScreenHeader } from '../components/ui';
+import { MotionReveal } from '../motion';
 import { EXERCISES, EXERCISE_MAP } from '../data/exercises';
 import { bestForExercise, e1rm } from '../lib/stats';
 import { toUserWeight, fromUserWeight, formatWeightWithUnit, formatUserWeightWithUnit, getBarWeight, getWeightStep } from '../lib/units';
@@ -88,9 +89,11 @@ export default function RecordsScreen() {
     <Screen scroll contentStyle={{ paddingBottom: layout.stackContentBottomPad, paddingTop: layout.screenTopPad }}>
       <ScreenHeader title="Personal Records" subtitle={`${manualPRs.length} manual · ${historyBests.length} from workouts`} back onBack={handleBack} />
 
+      <MotionReveal delay={60} observe={false}>
       <View style={{ marginBottom: spacing.md }}>
         <Button label="Log a New Record" icon="trophy-outline" full size="lg" onPress={openSheet} />
       </View>
+      </MotionReveal>
 
       <View>
         <T variant="label" dim style={{ marginBottom: 10 }}>
@@ -104,10 +107,11 @@ export default function RecordsScreen() {
           </Card>
         ) : (
           <View style={{ gap: spacing.sm }}>
-            {manualPRs.map((pr) => {
+            {manualPRs.map((pr, i) => {
               const ex = EXERCISE_MAP[pr.exerciseId];
               return (
-                <Card key={pr.id} style={{ padding: spacing.md }}>
+                <MotionReveal key={pr.id} variant="row" delay={60 + Math.min(i, 6) * 55} observe={false}>
+                <Card style={{ padding: spacing.md }}>
                   <Row align="space-between">
                     <Row gap={12} style={{ flex: 1 }}>
                       <View style={styles.trophyIcon}>
@@ -133,6 +137,7 @@ export default function RecordsScreen() {
                     </Pressable>
                   </Row>
                 </Card>
+                </MotionReveal>
               );
             })}
           </View>
@@ -151,10 +156,11 @@ export default function RecordsScreen() {
           </Card>
         ) : (
           <View style={{ gap: spacing.sm }}>
-            {historyBests.map((r) => {
+            {historyBests.map((r, i) => {
               const ex = EXERCISE_MAP[r.id];
               return (
-                <Card key={r.id} style={{ padding: spacing.md }}>
+                <MotionReveal key={r.id} variant="row" delay={90 + Math.min(i, 8) * 45} observe={false}>
+                <Card style={{ padding: spacing.md }}>
                   <Row align="space-between">
                     <Row gap={12}>
                       <View style={[styles.barbellIcon, { backgroundColor: colors.accentSoft }]}>
@@ -176,6 +182,7 @@ export default function RecordsScreen() {
                     </T>
                   </Row>
                 </Card>
+                </MotionReveal>
               );
             })}
           </View>

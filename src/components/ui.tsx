@@ -31,6 +31,7 @@ import {
 import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { hapticsLight, hapticsWarning } from '../lib/haptics';
 import { useAnimatedValue } from '../lib/useAnimatedValue';
+import { MotionReveal, useEntranceActive, useMotionPlay, usePop, useSweep } from '../motion';
 import { accentTint, colors, gradients, layout, radius, shadows, spacing, useAccent } from '../theme';
 import { T } from './Text';
 
@@ -155,24 +156,50 @@ export function Chip({
   icon?: IonName;
   style?: StyleProp<ViewStyle>;
 }) {
+  const { animate } = useMotionPlay();
+  const pop = usePop(selected ?? false);
+
+  if (!animate) {
+    return (
+      <Pressable
+        onPress={onPress}
+        style={({ pressed }) => [
+          styles.chip,
+          selected && { backgroundColor: colors.accent, borderColor: colors.accent },
+          pressed && { opacity: 0.8 },
+          style,
+        ]}>
+        {icon ? (
+          <Icon name={icon} size={14} color={selected ? colors.bg : colors.textDim} />
+        ) : null}
+        <T
+          variant="smallMedium"
+          style={{ color: selected ? colors.bg : colors.textDim, fontSize: 13 }}>
+          {label}
+        </T>
+      </Pressable>
+    );
+  }
+
   return (
-    <Pressable
-      onPress={onPress}
-      style={({ pressed }) => [
-        styles.chip,
-        selected && { backgroundColor: colors.accent, borderColor: colors.accent },
-        pressed && { opacity: 0.8 },
-        style,
-      ]}>
-      {icon ? (
-        <Icon name={icon} size={14} color={selected ? colors.bg : colors.textDim} />
-      ) : null}
-      <T
-        variant="smallMedium"
-        style={{ color: selected ? colors.bg : colors.textDim, fontSize: 13 }}>
-        {label}
-      </T>
-    </Pressable>
+    <Animated.View style={[{ transform: [{ scale: pop }] }, style]}>
+      <Pressable
+        onPress={onPress}
+        style={({ pressed }) => [
+          styles.chip,
+          selected && { backgroundColor: colors.accent, borderColor: colors.accent },
+          pressed && { opacity: 0.8 },
+        ]}>
+        {icon ? (
+          <Icon name={icon} size={14} color={selected ? colors.bg : colors.textDim} />
+        ) : null}
+        <T
+          variant="smallMedium"
+          style={{ color: selected ? colors.bg : colors.textDim, fontSize: 13 }}>
+          {label}
+        </T>
+      </Pressable>
+    </Animated.View>
   );
 }
 
@@ -206,6 +233,48 @@ export const horizontalSwipeLockProps = {
 // Segmented control
 // ---------------------------------------------------------------------------
 
+/** One segment of a Segmented control - shipped visuals + a small pop when active. */
+function SegmentItem({
+  label,
+  active,
+  onPress,
+  baseStyle,
+}: {
+  label: string;
+  active: boolean;
+  onPress: () => void;
+  baseStyle: StyleProp<ViewStyle>;
+}) {
+  const { animate } = useMotionPlay();
+  const pop = usePop(active, { from: 0.97, damping: 14 });
+
+  if (!animate) {
+    return (
+      <Pressable onPress={onPress} style={[baseStyle, active && { backgroundColor: colors.accent }]}>
+        <T
+          variant="smallSemi"
+          numberOfLines={1}
+          style={{ color: active ? colors.bg : colors.textDim, fontSize: 13 }}>
+          {label}
+        </T>
+      </Pressable>
+    );
+  }
+
+  return (
+    <Animated.View style={[baseStyle, active && { backgroundColor: colors.accent }, { transform: [{ scale: pop }] }]}>
+      <Pressable onPress={onPress} style={styles.segmentFill}>
+        <T
+          variant="smallSemi"
+          numberOfLines={1}
+          style={{ color: active ? colors.bg : colors.textDim, fontSize: 13 }}>
+          {label}
+        </T>
+      </Pressable>
+    </Animated.View>
+  );
+}
+
 export function Segmented<T extends string>({
   options,
   value,
@@ -221,55 +290,45 @@ export function Segmented<T extends string>({
 }) {
   if (scrollable || options.length > 4) {
     return (
-      <View
-        style={{ marginHorizontal: -spacing.md, paddingHorizontal: spacing.md }}
-        {...({ 'data-horizontal-scroll': 'true' } as any)}>
-        <ScrollView
-          horizontal
-          nestedScrollEnabled
-          showsHorizontalScrollIndicator={false}
-          {...(horizontalSwipeLockProps as any)}
-          contentContainerStyle={[styles.segmentedScroll, style]}>
-          {options.map((opt) => {
-            const active = opt === value;
-            return (
-              <Pressable
+      <MotionReveal variant="fade" observe={false}>
+        <View
+          style={{ marginHorizontal: -spacing.md, paddingHorizontal: spacing.md }}
+          {...({ 'data-horizontal-scroll': 'true' } as any)}>
+          <ScrollView
+            horizontal
+            nestedScrollEnabled
+            showsHorizontalScrollIndicator={false}
+            {...(horizontalSwipeLockProps as any)}
+            contentContainerStyle={[styles.segmentedScroll, style]}>
+            {options.map((opt) => (
+              <SegmentItem
                 key={opt}
+                label={String(opt)}
+                active={opt === value}
                 onPress={() => onChange(opt)}
-                style={[styles.segmentScrollItem, active && { backgroundColor: colors.accent }]}>
-                <T
-                  variant="smallSemi"
-                  numberOfLines={1}
-                  style={{ color: active ? colors.bg : colors.textDim, fontSize: 13 }}>
-                  {opt}
-                </T>
-              </Pressable>
-            );
-          })}
-        </ScrollView>
-      </View>
+                baseStyle={styles.segmentScrollItem}
+              />
+            ))}
+          </ScrollView>
+        </View>
+      </MotionReveal>
     );
   }
 
   return (
-    <View style={[styles.segmented, style]}>
-      {options.map((opt) => {
-        const active = opt === value;
-        return (
-          <Pressable
+    <MotionReveal variant="fade" observe={false}>
+      <View style={[styles.segmented, style]}>
+        {options.map((opt) => (
+          <SegmentItem
             key={opt}
+            label={String(opt)}
+            active={opt === value}
             onPress={() => onChange(opt)}
-            style={[styles.segment, active && { backgroundColor: colors.accent }]}>
-            <T
-              variant="smallSemi"
-              numberOfLines={1}
-              style={{ color: active ? colors.bg : colors.textDim, fontSize: 13 }}>
-              {opt}
-            </T>
-          </Pressable>
-        );
-      })}
-    </View>
+            baseStyle={styles.segment}
+          />
+        ))}
+      </View>
+    </MotionReveal>
   );
 }
 
@@ -290,7 +349,7 @@ export function Card({
   padded?: boolean;
   onPress?: () => void;
 }) {
-  const inner = (
+  const content = (
     <View style={[styles.card, padded && { padding: spacing.md }, gradient && styles.cardGradient, style]}>
       {gradient ? (
         <LinearGradient colors={[...gradients[gradient]]} style={[StyleSheet.absoluteFill, { borderRadius: radius.lg }]} />
@@ -298,6 +357,7 @@ export function Card({
       {children}
     </View>
   );
+  const inner = <MotionReveal>{content}</MotionReveal>;
   if (onPress) {
     return (
       <Pressable onPress={onPress} style={({ pressed }) => [{ opacity: pressed ? 0.85 : 1 }]}>
@@ -618,7 +678,7 @@ export function ScreenHeader({
 }) {
   const router = useRouter();
   const handleBackPress = onBack ?? (() => router.back());
-  return (
+  const content = (
     <View style={styles.header}>
       <View style={styles.headerSide}>
         {back ? (
@@ -648,6 +708,7 @@ export function ScreenHeader({
       </View>
     </View>
   );
+  return <MotionReveal>{content}</MotionReveal>;
 }
 
 // ---------------------------------------------------------------------------
@@ -667,7 +728,7 @@ export function Section({
   children?: React.ReactNode;
   style?: StyleProp<ViewStyle>;
 }) {
-  return (
+  const content = (
     <View style={[styles.section, style]}>
       <View style={styles.sectionRow}>
         <T variant="h3">{title}</T>
@@ -682,6 +743,7 @@ export function Section({
       {children}
     </View>
   );
+  return <MotionReveal>{content}</MotionReveal>;
 }
 
 // ---------------------------------------------------------------------------
@@ -747,8 +809,37 @@ export function ProgressBar({
   style?: StyleProp<ViewStyle>;
 }) {
   return (
+    <ProgressBarInner value={value} color={color} height={height} style={style} />
+  );
+}
+
+function ProgressBarInner({
+  value,
+  color,
+  height,
+  style,
+}: {
+  value: number;
+  color: string;
+  height: number;
+  style?: StyleProp<ViewStyle>;
+}) {
+  const active = useEntranceActive();
+  const clamped = Math.max(0, Math.min(100, value));
+  const anim = useSweep(clamped, {
+    replayMs: 640,
+    updateMs: 320,
+    replayDelayMs: 120,
+  });
+  const width = anim.interpolate({ inputRange: [0, 100], outputRange: ['0%', '100%'] });
+
+  return (
     <View style={[styles.progressTrack, { height }, style]}>
-      <View style={[styles.progressFill, { width: `${Math.max(0, Math.min(100, value))}%`, backgroundColor: color }]} />
+      {active ? (
+        <Animated.View style={[styles.progressFill, { width, backgroundColor: color }]} />
+      ) : (
+        <View style={[styles.progressFill, { width: `${clamped}%`, backgroundColor: color }]} />
+      )}
     </View>
   );
 }
@@ -890,6 +981,7 @@ export function Toggle({
 // ---------------------------------------------------------------------------
 
 const styles = StyleSheet.create({
+  segmentFill: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   full: { alignSelf: 'stretch' },
   button: {
     borderRadius: radius.pill,

@@ -102,6 +102,8 @@ describe('Set logger — notes field stays above the keyboard', () => {
 
     const notesInput = root.root.findAllByType(TextInput)[0];
     expect(notesInput).toBeDefined();
+    expect(notesInput.props.maxLength).toBe(100);
+    expect(notesInput.props.scrollEnabled).toBe(false);
 
     // Focusing the notes field must bring it into view (after rAF).
     act(() => {
@@ -117,6 +119,24 @@ describe('Set logger — notes field stays above the keyboard', () => {
       jest.advanceTimersByTime(50);
     });
     expect(scrollSpy.mock.calls.length).toBeGreaterThan(callsAfterFocus);
+
+    act(() => {
+      root.unmount();
+    });
+  });
+
+  it('caps notes at 100 characters even if pasted beyond the limit', () => {
+    let root!: renderer.ReactTestRenderer;
+    act(() => {
+      root = renderer.create(React.createElement(LogSetScreen));
+    });
+
+    let notesInput = root.root.findAllByType(TextInput)[0];
+    act(() => {
+      notesInput.props.onChangeText('a'.repeat(150));
+    });
+    notesInput = root.root.findAllByType(TextInput)[0];
+    expect(notesInput.props.value).toHaveLength(100);
 
     act(() => {
       root.unmount();

@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import { Animated, Easing, View } from 'react-native';
 
 import { useAnimatedValue } from '../lib/useAnimatedValue';
+import { useEntranceActive, useSweep } from '../motion';
 import Svg, { Circle } from 'react-native-svg';
 
 import { colors } from '../theme';
@@ -16,7 +17,7 @@ function formatCountdown(sec: number): string {
   return `${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}`;
 }
 
-/** Circular progress ring (static value driven) */
+/** Circular progress ring - sweeps to its value on first screen visit. */
 export function ProgressRing({
   size = 120,
   strokeWidth = 10,
@@ -39,23 +40,45 @@ export function ProgressRing({
   const c = 2 * Math.PI * r;
   const clamped = Math.max(0, Math.min(100, progress));
   const offset = c - (clamped / 100) * c;
+  const active = useEntranceActive();
+  const anim = useSweep(clamped / 100, {
+    replayMs: 950,
+    updateMs: 300,
+    replayDelayMs: 250,
+  });
+  const animatedOffset = anim.interpolate({ inputRange: [0, 1], outputRange: [c, 0] });
 
   return (
     <View style={[{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }, style]}>
       <Svg width={size} height={size} style={{ position: 'absolute' }}>
         <Circle cx={size / 2} cy={size / 2} r={r} stroke={trackColor} strokeWidth={strokeWidth} fill="none" />
-        <Circle
-          cx={size / 2}
-          cy={size / 2}
-          r={r}
-          stroke={color}
-          strokeWidth={strokeWidth}
-          fill="none"
-          strokeLinecap="round"
-          strokeDasharray={`${c} ${c}`}
-          strokeDashoffset={offset}
-          transform={`rotate(-90 ${size / 2} ${size / 2})`}
-        />
+        {active ? (
+          <AnimatedCircle
+            cx={size / 2}
+            cy={size / 2}
+            r={r}
+            stroke={color}
+            strokeWidth={strokeWidth}
+            fill="none"
+            strokeLinecap="round"
+            strokeDasharray={`${c} ${c}`}
+            strokeDashoffset={animatedOffset}
+            transform={`rotate(-90 ${size / 2} ${size / 2})`}
+          />
+        ) : (
+          <Circle
+            cx={size / 2}
+            cy={size / 2}
+            r={r}
+            stroke={color}
+            strokeWidth={strokeWidth}
+            fill="none"
+            strokeLinecap="round"
+            strokeDasharray={`${c} ${c}`}
+            strokeDashoffset={offset}
+            transform={`rotate(-90 ${size / 2} ${size / 2})`}
+          />
+        )}
       </Svg>
       {children}
     </View>

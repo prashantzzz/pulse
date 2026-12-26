@@ -14,3 +14,19 @@ export function resolveLaunchRoute(params: {
   if (!params.onboarded) return '/onboarding';
   return params.activeWorkoutId ? `/workout/${params.activeWorkoutId}` : '/(tabs)/home';
 }
+
+
+/**
+ * Whether the root navigator can mount. While cloud auth verification is in
+ * progress the shell waits (loading screen) ? except on the auth callback
+ * route, whose async deep-link handler must stay mounted to finish routing.
+ */
+export function shouldMountAppShell(params: {
+  fontsLoaded: boolean;
+  hydrated: boolean;
+  isVerifyingUser: boolean;
+  isAuthCallbackRoute: boolean;
+}): boolean {
+  if (!params.fontsLoaded || !params.hydrated) return false;
+  return !params.isVerifyingUser || params.isAuthCallbackRoute;
+}

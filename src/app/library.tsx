@@ -7,6 +7,7 @@ import { T } from '../components/Text';
 import { BottomSheet, EmptyState } from '../components/misc';
 import { ExerciseThumb } from '../components/muscle-icon';
 import { Chip, Icon, Row, Screen, ScreenHeader, Tag } from '../components/ui';
+import { MotionReveal } from '../motion';
 import {
   ANATOMY_LABEL_MAP,
   ANATOMY_SLUGS,
@@ -78,6 +79,7 @@ export default function LibraryScreen() {
       />
 
       {/* Search bar */}
+      <MotionReveal variant="fade" delay={40} observe={false}>
       <View style={styles.searchWrap}>
         <Icon name="search" size={18} color={colors.textMuted} />
         <TextInput
@@ -93,8 +95,10 @@ export default function LibraryScreen() {
           </Pressable>
         ) : null}
       </View>
+      </MotionReveal>
 
       {/* Anatomical muscle slug filter chips (same as body-map clickable muscles) */}
+      <MotionReveal variant="fade" delay={60} observe={false}>
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
@@ -111,6 +115,7 @@ export default function LibraryScreen() {
           />
         ))}
       </ScrollView>
+      </MotionReveal>
 
       {/* Exercise list */}
       <ScrollView
@@ -125,14 +130,15 @@ export default function LibraryScreen() {
             onCta={clearAll}
           />
         ) : (
-          results.map((e) => (
+          results.map((e, i) => (
+            <MotionReveal key={e.id} variant="row" delay={70 + Math.min(i, 9) * 42} observe={false}>
             <ExerciseRow
-              key={e.id}
               exercise={e}
               fav={favorites.includes(e.id)}
               onFav={() => toggleFavorite(e.id)}
               onPress={() => router.push(`/exercise/${e.id}` as never)}
             />
+            </MotionReveal>
           ))
         )}
       </ScrollView>

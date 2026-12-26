@@ -39,6 +39,11 @@ export interface WorkoutShareCardHandle {
   openPreview: () => void;
 }
 
+/** Non-text breathing room (logical px at 375px card width) reserved at the
+ * top and bottom of the 9:16 card so social-story HUD chrome (profile header,
+ * progress bars, reply bar) never overlaps the card's text. */
+export const SHARE_CARD_HUD_SAFE_AREA = { top: 84, bottom: 96 } as const;
+
 export interface WorkoutShareCardProps {
   workout: Workout;
   allWorkouts?: Workout[];
@@ -92,7 +97,7 @@ export const WorkoutShareCard = forwardRef<WorkoutShareCardHandle, WorkoutShareC
     const accent = colors.accent;
     const volumeValue = `${formatCompact(toUserVolume(stats.volumeKg, weightUnit))} ${weightUnit}`;
     const prValue = prs.length > 0 ? String(prs.length) : hasBaseline ? '0' : '—';
-    const figureHeight = 188 * scale;
+    const figureHeight = 160 * scale;
     const figureWidth = figureHeight / 2;
     const shareTitle = `NextRep: ${workout.title} Completed`;
     const shareText = `Crushed ${workout.title} on NextRep! ${stats.exercises} exercises, ${formatCompact(toUserVolume(stats.volumeKg, weightUnit))} ${weightUnit} volume lifted.`;
@@ -285,7 +290,7 @@ export const WorkoutShareCard = forwardRef<WorkoutShareCardHandle, WorkoutShareC
                         shadowColor: accent,
                       },
                     ]}>
-                    <Check size={15.5 * scale} color={accent} strokeWidth={3} />
+                    <Check size={14 * scale} color={accent} strokeWidth={3} />
                   </View>
                 </View>
               </View>
@@ -447,26 +452,32 @@ function createStyles(scale: number) {
     },
     grainLayer: { opacity: 0.16 },
     dumbbellOverlay: { position: 'absolute', left: 0, bottom: 0, width: '88%', height: '88%', zIndex: 3 },
-    cardBody: { flex: 1, paddingHorizontal: s(22), paddingTop: s(48), paddingBottom: s(50), zIndex: 2 },
+    cardBody: {
+      flex: 1,
+      paddingHorizontal: s(22),
+      paddingTop: s(SHARE_CARD_HUD_SAFE_AREA.top),
+      paddingBottom: s(SHARE_CARD_HUD_SAFE_AREA.bottom),
+      zIndex: 2,
+    },
     accessibleTitle: { position: 'absolute', opacity: 0, height: 0, width: 0 },
 
     // Brand
     brandRow: { flexDirection: 'row', alignItems: 'center', gap: s(9) },
     brandLogoImg: {
-      width: s(28), height: s(28), borderRadius: s(8),
+      width: s(26), height: s(26), borderRadius: s(8),
       borderWidth: 1, borderColor: 'rgba(255, 255, 255, 0.16)', overflow: 'hidden',
     },
     brandTextCol: { justifyContent: 'center' },
-    brandName: font(fonts.display, 17, 19, { letterSpacing: s(-0.2), color: '#F7F8F6' }),
-    brandTagline: font(fonts.bodySemi, 6.4, 9, {
-      letterSpacing: s(1.45), color: 'rgba(247, 248, 246, 0.42)', marginTop: s(2),
+    brandName: font(fonts.display, 16, 18, { letterSpacing: s(-0.2), color: '#F7F8F6' }),
+    brandTagline: font(fonts.bodySemi, 6.2, 8.5, {
+      letterSpacing: s(1.45), color: 'rgba(247, 248, 246, 0.42)', marginTop: s(1),
     }),
 
     // Workout identity
     metaPill: {
-      marginTop: s(16), alignSelf: 'flex-start', maxWidth: '100%',
+      marginTop: s(12), alignSelf: 'flex-start', maxWidth: '100%',
       flexDirection: 'row', alignItems: 'center', gap: s(6),
-      paddingHorizontal: s(10), paddingVertical: s(6),
+      paddingHorizontal: s(10), paddingVertical: s(5),
       borderRadius: radius.pill, backgroundColor: 'rgba(255, 255, 255, 0.055)',
       borderWidth: 1, borderColor: 'rgba(255, 255, 255, 0.10)', overflow: 'hidden',
     },
@@ -484,11 +495,11 @@ function createStyles(scale: number) {
     }),
 
     // Hero
-    heroBlock: { marginTop: s(18) },
-    heroLine: font(fonts.display, 38, 41, { letterSpacing: s(-1.2), color: '#F8FAF8' }),
+    heroBlock: { marginTop: s(12) },
+    heroLine: font(fonts.display, 34, 37, { letterSpacing: s(-1.1), color: '#F8FAF8' }),
     heroCompleteRow: { flexDirection: 'row', alignItems: 'center', gap: s(9), marginTop: s(-1) },
     checkBadge: {
-      width: s(31), height: s(31), borderRadius: s(16), borderWidth: 1,
+      width: s(28), height: s(28), borderRadius: s(14), borderWidth: 1,
       alignItems: 'center', justifyContent: 'center', marginTop: s(2),
       shadowOffset: { width: 0, height: 0 }, shadowOpacity: 0.28,
       shadowRadius: s(10), elevation: 3,
@@ -496,9 +507,9 @@ function createStyles(scale: number) {
 
     // Primary metrics
     statsTray: {
-      marginTop: s(18), flexDirection: 'row', alignItems: 'stretch',
+      marginTop: s(12), flexDirection: 'row', alignItems: 'stretch',
       borderRadius: s(16), borderWidth: 1, borderColor: 'rgba(255, 255, 255, 0.105)',
-      backgroundColor: 'rgba(8, 12, 11, 0.48)', paddingVertical: s(12),
+      backgroundColor: 'rgba(8, 12, 11, 0.48)', paddingVertical: s(10),
       overflow: 'hidden', position: 'relative',
     },
     topHighlight: {
@@ -506,19 +517,19 @@ function createStyles(scale: number) {
       backgroundColor: 'rgba(255, 255, 255, 0.15)', zIndex: 2,
     },
     statCell: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: s(4) },
-    statValue: font(fonts.display, 20.5, 24, {
+    statValue: font(fonts.display, 19, 21.5, {
       letterSpacing: s(-0.4), color: '#F7F8F6', textAlign: 'center',
       fontVariant: ['tabular-nums'],
     }),
     statLabel: font(fonts.bodySemi, 7.4, 10, {
       letterSpacing: s(1.15), textTransform: 'uppercase',
-      color: 'rgba(247, 248, 246, 0.45)', marginTop: s(3), textAlign: 'center',
+      color: 'rgba(247, 248, 246, 0.45)', marginTop: s(2), textAlign: 'center',
     }),
     statDivider: { width: 1, backgroundColor: 'rgba(255, 255, 255, 0.095)', marginVertical: s(4) },
 
     // Secondary session summary
     secondaryRow: {
-      marginTop: s(12), paddingLeft: s(4), flexDirection: 'row',
+      marginTop: s(9), paddingLeft: s(4), flexDirection: 'row',
       alignItems: 'center', gap: s(5),
     },
     secondaryValue: font(fonts.bodySemi, 9.6, 12, {
@@ -534,10 +545,10 @@ function createStyles(scale: number) {
 
     // Muscles
     musclePanel: {
-      flex: 1, minHeight: s(228), marginTop: s(14), borderRadius: s(18),
+      flex: 1, minHeight: s(196), marginTop: s(10), borderRadius: s(18),
       borderWidth: 1, borderColor: 'rgba(255, 255, 255, 0.10)',
       backgroundColor: 'rgba(7, 11, 10, 0.44)',
-      paddingHorizontal: s(13), paddingTop: s(11), paddingBottom: s(8),
+      paddingHorizontal: s(13), paddingTop: s(8), paddingBottom: s(6),
       overflow: 'hidden', position: 'relative',
     },
     muscleHeader: font(fonts.bodySemi, 8.6, 11, {
@@ -546,16 +557,16 @@ function createStyles(scale: number) {
     muscleVisual: { flex: 1, alignItems: 'center', justifyContent: 'center' },
     figureLabelsRow: {
       flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
-      gap: 24, marginTop: s(3),
+      gap: 24, marginTop: s(1),
     },
     figureLabel: font(fonts.bodySemi, 6.7, 9, {
       letterSpacing: s(1.9), textAlign: 'center', color: 'rgba(247, 248, 246, 0.3)',
     }),
 
     // Signature
-    signature: { alignItems: 'center', justifyContent: 'center', paddingTop: s(10) },
+    signature: { alignItems: 'center', justifyContent: 'center', paddingTop: s(6) },
     signatureRule: {
-      width: s(24), height: s(1.5), borderRadius: s(2), marginBottom: s(6),
+      width: s(24), height: s(1.5), borderRadius: s(2), marginBottom: s(4),
     },
     signatureText: font(fonts.bodySemi, 7.1, 9, {
       letterSpacing: s(2.75), color: 'rgba(247, 248, 246, 0.36)',

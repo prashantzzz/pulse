@@ -76,6 +76,20 @@ describe('nextMoves intelligent 8-tier engine', () => {
     expect(oc.detail).toContain('80');
   });
 
+  it('formats the overload card in lbs when the app weightUnit is lbs', () => {
+    const sets = [makeSet({ weightKg: 80, reps: 5 }), makeSet({ weightKg: 80, reps: 5 }), makeSet({ weightKg: 80, reps: 5 })];
+    const workouts = [makeWorkout({ startTime: daysAgo(3), endTime: daysAgo(3), exercises: [makeWorkoutExercise('bench-press', sets, { plannedSets: 3 })] })];
+    const moves = nextMoves(workouts, PLANS, undefined, 'lbs');
+    const oc = moves.find((m) => m.kind === 'overload');
+    expect(oc).toBeDefined();
+    expect(oc!.overloadTarget.unit).toBe('lbs');
+    expect(oc!.detail).toContain('176.4 lbs');
+    expect(oc!.detail).toContain('181.5 lbs');
+    expect(oc!.detail).not.toContain(' kg');
+    // Canonical target kg stays persisted in kg while display follows lbs.
+    expect(oc!.overloadTarget.weightKg).toBeCloseTo(82.33, 1);
+  });
+
   it('does NOT emit overload for ad-hoc sets where plannedSets is 0', () => {
     const sets = [makeSet({ weightKg: 80, reps: 5 })];
     const workouts = [makeWorkout({ startTime: daysAgo(3), endTime: daysAgo(3), exercises: [makeWorkoutExercise('bench-press', sets, { plannedSets: 0 })] })];

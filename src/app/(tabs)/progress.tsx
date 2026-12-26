@@ -12,6 +12,7 @@ import { RecordsView } from '../../components/progress/records-view';
 import { VolumeView } from '../../components/progress/volume-view';
 import { T } from '../../components/Text';
 import { Icon, Row, Screen, Segmented } from '../../components/ui';
+import { MotionReveal } from '../../motion';
 import { EXERCISE_MAP } from '../../data/exercises';
 import { consumeProgressTab, PROGRESS_VIEWS, toProgressView, type ProgressView } from '../../lib/nav-intent';
 import { usePulse } from '../../store/useStore';
@@ -65,6 +66,7 @@ export default function ProgressScreen() {
       onSwipeRight={() => router.navigate('/(tabs)/workouts' as never)}
       onSwipeLeft={() => router.push('/profile' as never)}
       contentStyle={{ paddingBottom: layout.tabContentBottomPad, paddingTop: layout.screenTopPad }}>
+      <MotionReveal observe={false}>
       <Row align="space-between" style={{ marginBottom: spacing.md }}>
         <View>
           <T variant="h2">Progress</T>
@@ -80,6 +82,7 @@ export default function ProgressScreen() {
           </View>
         ) : null}
       </Row>
+      </MotionReveal>
 
       <Segmented options={PROGRESS_VIEWS} value={view} onChange={setView} scrollable />
 

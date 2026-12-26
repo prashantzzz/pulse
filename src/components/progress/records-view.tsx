@@ -2,13 +2,14 @@ import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Animated, Pressable, StyleSheet, View } from 'react-native';
 
 import { Sparkline } from '../charts';
 import { BottomSheet, EmptyState } from '../misc';
 import { ExerciseThumb } from '../muscle-icon';
 import { T } from '../Text';
 import { Row } from '../ui';
+import { MotionReveal, useEntranceActive, useRisingValue } from '../../motion';
 import { EXERCISE_MAP } from '../../data/exercises';
 import {
   buildRecords,
@@ -130,8 +131,8 @@ export function RecordsView({ workouts }: { workouts: Workout[] }) {
           const ex = EXERCISE_MAP[r.exerciseId];
           const rankTint = RANK_TINTS[index] ?? null;
           return (
+            <MotionReveal key={r.id} variant="row" delay={Math.min(index, 9) * 40} observe={false}>
             <Pressable
-              key={r.id}
               onPress={() => router.push(`/exercise/${r.exerciseId}` as never)}
               accessibilityRole="button"
               accessibilityLabel={`Open ${ex?.name ?? r.exerciseId} record`}
@@ -179,6 +180,7 @@ export function RecordsView({ workouts }: { workouts: Workout[] }) {
               </View>
               <Ionicons name="chevron-forward" size={15} color={colors.textMuted} />
             </Pressable>
+            </MotionReveal>
           );
         })}
       </View>
@@ -299,27 +301,63 @@ function StatCard({
   );
 }
 
-/** Tiny rounded bar chart used by the PR card (and the footer flourish). */
+/**
+ * Tiny rounded bar chart used by the PR card (and the footer flourish).
+ * Bars rise from the baseline left-to-right on first visit.
+ */
 function MiniBars({ data, color, width = 52 }: { data: number[]; color: string; width?: number }) {
   const max = Math.max(...data, 1);
   const gap = 3;
   const barWidth = Math.max(3, Math.floor((width - gap * (data.length - 1)) / data.length));
+  const active = useEntranceActive();
+  const heights = data.map((v) => Math.max(4, Math.round((v / max) * 26)));
+
   return (
     <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap, width, height: 26 }}>
-      {data.map((v, i) => (
-        <View key={i} style={{ width: barWidth, height: 26, justifyContent: 'flex-end' }}>
-          <LinearGradient
-            colors={[color, `${color}55`]}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 0, y: 1 }}
-            style={{
-              width: barWidth,
-              height: Math.max(4, Math.round((v / max) * 26)),
-              borderRadius: barWidth / 2,
-            }}
-          />
-        </View>
-      ))}
+      {heights.map((barH, i) =>
+        active ? (
+          <RisingMiniBar key={i} index={i} height={barH} width={barWidth} color={color} />
+        ) : (
+          <View key={i} style={{ width: barWidth, height: 26, justifyContent: 'flex-end' }}>
+            <LinearGradient
+              colors={[color, `${color}55`]}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 0, y: 1 }}
+              style={{
+                width: barWidth,
+                height: barH,
+                borderRadius: barWidth / 2,
+              }}
+            />
+          </View>
+        ),
+      )}
+    </View>
+  );
+}
+
+function RisingMiniBar({ index, height, width, color }: { index: number; height: number; width: number; color: string }) {
+  const anim = useRisingValue(index, { base: 0, step: 55, duration: 420 });
+  return (
+    <View style={{ width, height: 26, justifyContent: 'flex-end' }}>
+      <Animated.View
+        style={{
+          transform: [
+            { translateY: anim.interpolate({ inputRange: [0, 1], outputRange: [height / 2, 0] }) },
+            { scaleY: anim },
+          ],
+        }}>
+        <LinearGradient
+          colors={[color, `${color}55`]}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 0, y: 1 }}
+          style={{
+            width,
+            height,
+            borderRadius: width / 2,
+          }}
+        />
+      </Animated.View>
     </View>
   );
 }

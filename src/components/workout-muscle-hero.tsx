@@ -11,8 +11,8 @@ const VIEW_H = 400;
 const VIEW_W = 200;
 
 /** Base uncolored body fill and outline matching dark mode */
-const UNWORKED_FILL = '#1B2129';
-const UNWORKED_STROKE = 'rgba(255, 255, 255, 0.12)';
+const UNWORKED_FILL = '#2A323D';
+const UNWORKED_STROKE = 'rgba(255, 255, 255, 0.16)';
 
 /** Default highlight for worked muscles (callers can pass the live theme accent) */
 const WORKED_FILL = '#22C55E';

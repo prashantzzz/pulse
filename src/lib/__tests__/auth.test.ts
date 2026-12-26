@@ -1,12 +1,15 @@
 import mockAsyncStorage from '@react-native-async-storage/async-storage/jest/async-storage-mock';
 import {
+  buildAppCallbackUrlFromWebUrl,
   buildAuthRedirectUrl,
   extractParamsFromUrl,
   formatAuthError,
   getAuthRedirectUrl,
+  isMobileBrowserUserAgent,
   isValidEmail,
   resendConfirmationEmail,
   signUpWithEmail,
+  upsertProfile,
   withAuthTimeout,
 } from '../auth';
 import { supabase } from '../supabase';
@@ -202,5 +205,77 @@ describe('Auth Helpers', () => {
       );
       expect(supabaseAuth().resend).not.toHaveBeenCalled();
     });
+  });
+});
+
+
+describe('Web-to-app auth callback handoff', () => {
+  it('builds an app deep link preserving query params and hash tokens', () => {
+    expect(
+      buildAppCallbackUrlFromWebUrl(
+        'https://nextrep-app.vercel.app/auth/callback?code=abc-123#access_token=tok&refresh_token=ref',
+      ),
+    ).toBe('nextrep://auth/callback?code=abc-123#access_token=tok&refresh_token=ref');
+  });
+
+  it('ignores non-auth and non-http URLs', () => {
+    expect(buildAppCallbackUrlFromWebUrl('https://nextrep-app.vercel.app/')).toBeNull();
+    expect(buildAppCallbackUrlFromWebUrl('https://nextrep-app.vercel.app/auth/callback')).toBeNull();
+    expect(buildAppCallbackUrlFromWebUrl('nextrep://auth/callback?code=abc')).toBeNull();
+    expect(buildAppCallbackUrlFromWebUrl('not a url')).toBeNull();
+  });
+
+  it('detects mobile browser user agents', () => {
+    expect(isMobileBrowserUserAgent('Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36')).toBe(true);
+    expect(isMobileBrowserUserAgent('Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)')).toBe(true);
+    expect(isMobileBrowserUserAgent('Mozilla/5.0 (Windows NT 10.0; Win64; x64)')).toBe(false);
+  });
+});
+
+describe('upsertProfile payload safety', () => {
+  it('only sends supplied profile fields so settings updates never wipe the cloud profile', async () => {
+    const upsert = jest.fn().mockReturnValue({
+      select: () => ({
+        maybeSingle: () => Promise.resolve({ data: { id: 'u1', weight_unit: 'lbs' }, error: null }),
+      }),
+    });
+    (supabase as any).from = jest.fn(() => ({ upsert }));
+
+    await upsertProfile('u1', { weightUnit: 'lbs' });
+
+    expect(upsert).toHaveBeenCalledWith({ id: 'u1', weight_unit: 'lbs' });
+  });
+
+  it('maps a full onboarding profile including weight_unit', async () => {
+    const upsert = jest.fn().mockReturnValue({
+      select: () => ({ maybeSingle: () => Promise.resolve({ data: { id: 'u1' }, error: null }) }),
+    });
+    (supabase as any).from = jest.fn(() => ({ upsert }));
+
+    await upsertProfile('u1', {
+      name: 'Alex',
+      gender: 'female',
+      goal: ['Get Stronger'],
+      experience: 'Intermediate',
+      frequencyPerWeek: 4,
+      equipment: ['Dumbbell'],
+      style: ['Upper / Lower'],
+      trainingAgeMonths: 12,
+      onboarded: true,
+      heightCm: 170,
+      weightKg: 70,
+      weightUnit: 'lbs',
+    });
+
+    expect(upsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: 'u1',
+        display_name: 'Alex',
+        gender: 'female',
+        weight_kg: 70,
+        weight_unit: 'lbs',
+        onboarded: true,
+      }),
+    );
   });
 });
