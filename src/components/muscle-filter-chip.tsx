@@ -39,22 +39,23 @@ interface GroupView {
   span: number;
 }
 
-const FRONT_CENTER_X = BODY_VIEW_W / 2;
-const BACK_CENTER_X = BODY_VIEW_W + BODY_VIEW_W / 2;
+// Both SVG wrappers render a 724-wide viewBox; the back wrapper offsets its
+// viewBox origin by 724, so crop coordinates below are relative to each side.
+const SIDE_CENTER_X = BODY_VIEW_W / 2;
 
 const GROUP_VIEW: Record<MuscleGroup, GroupView> = {
-  Chest: { side: 'front', slugs: ['chest'], focusX: FRONT_CENTER_X, focusY: 380, span: 190 },
-  Back: { side: 'back', slugs: ['trapezius', 'upper-back', 'lower-back'], focusX: BACK_CENTER_X, focusY: 470, span: 430 },
-  Shoulders: { side: 'front', slugs: ['deltoids'], focusX: FRONT_CENTER_X, focusY: 350, span: 240 },
+  Chest: { side: 'front', slugs: ['chest'], focusX: SIDE_CENTER_X, focusY: 380, span: 190 },
+  Back: { side: 'back', slugs: ['trapezius', 'upper-back', 'lower-back'], focusX: SIDE_CENTER_X, focusY: 470, span: 430 },
+  Shoulders: { side: 'front', slugs: ['deltoids'], focusX: SIDE_CENTER_X, focusY: 350, span: 240 },
   Biceps: { side: 'front', slugs: ['biceps'], focusX: 526, focusY: 455, span: 140 },
-  Triceps: { side: 'back', slugs: ['triceps'], focusX: 1235, focusY: 450, span: 160 },
-  Quads: { side: 'front', slugs: ['quadriceps', 'adductors'], focusX: FRONT_CENTER_X, focusY: 810, span: 320 },
-  Hamstrings: { side: 'back', slugs: ['hamstring'], focusX: BACK_CENTER_X, focusY: 860, span: 300 },
-  Glutes: { side: 'back', slugs: ['gluteal'], focusX: BACK_CENTER_X, focusY: 690, span: 220 },
-  Calves: { side: 'back', slugs: ['calves'], focusX: BACK_CENTER_X, focusY: 1125, span: 340 },
-  Core: { side: 'front', slugs: ['abs', 'obliques'], focusX: FRONT_CENTER_X, focusY: 565, span: 310 },
+  Triceps: { side: 'back', slugs: ['triceps'], focusX: 1235 - BODY_VIEW_W, focusY: 450, span: 160 },
+  Quads: { side: 'front', slugs: ['quadriceps', 'adductors'], focusX: SIDE_CENTER_X, focusY: 810, span: 320 },
+  Hamstrings: { side: 'back', slugs: ['hamstring'], focusX: SIDE_CENTER_X, focusY: 860, span: 300 },
+  Glutes: { side: 'back', slugs: ['gluteal'], focusX: SIDE_CENTER_X, focusY: 690, span: 220 },
+  Calves: { side: 'back', slugs: ['calves'], focusX: SIDE_CENTER_X, focusY: 1125, span: 340 },
+  Core: { side: 'front', slugs: ['abs', 'obliques'], focusX: SIDE_CENTER_X, focusY: 565, span: 310 },
   Forearms: { side: 'front', slugs: ['forearm'], focusX: 580, focusY: 590, span: 220 },
-  Cardio: { side: 'front', slugs: ['quadriceps', 'calves'], focusX: FRONT_CENTER_X, focusY: 790, span: 880 },
+  Cardio: { side: 'front', slugs: ['quadriceps', 'calves'], focusX: SIDE_CENTER_X, focusY: 790, span: 880 },
 };
 
 const ALL_FRONT_TARGETS: Slug[] = ['chest', 'deltoids', 'biceps', 'abs', 'obliques', 'quadriceps', 'calves'];
