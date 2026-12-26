@@ -251,8 +251,8 @@ describe('Workout builder exercise library fixes', () => {
     const data = bodyNode!.props.data as { slug: string; styles?: { fill?: string } }[];
     expect(data.find((part) => part.slug === 'chest')?.styles?.fill).toBe('#F97316');
     expect(data.find((part) => part.slug === 'biceps')?.styles).toBeUndefined();
-    // Tight square crop: the chest figure is zoomed in (>1x) rather than a tiny full-body thumbnail.
-    expect(bodyNode!.props.scale).toBeGreaterThan(1);
+    // Tight square crop: the chest figure is zoomed in rather than a tiny full-body thumbnail.
+    expect(bodyNode!.props.scale).toBeGreaterThan(0.8);
 
     act(() => {
       chestPress!.props.onPress();

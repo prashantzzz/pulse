@@ -6,7 +6,7 @@ import { colors, radius } from '../theme';
 import { T } from './Text';
 import type { MuscleGroup } from '../types';
 
-const HEATMAP_SIZE = 58;
+const HEATMAP_SIZE = 70;
 /** Full body viewBox dimensions from react-native-body-highlighter. */
 const BODY_VIEW_W = 724;
 const BODY_VIEW_H = 1448;
@@ -44,14 +44,14 @@ interface GroupView {
 const SIDE_CENTER_X = BODY_VIEW_W / 2;
 
 const GROUP_VIEW: Record<MuscleGroup, GroupView> = {
-  Chest: { side: 'front', slugs: ['chest'], focusX: SIDE_CENTER_X, focusY: 380, span: 190 },
+  Chest: { side: 'front', slugs: ['chest'], focusX: 364, focusY: 376, span: 280 },
   Back: { side: 'back', slugs: ['trapezius', 'upper-back', 'lower-back'], focusX: SIDE_CENTER_X, focusY: 470, span: 430 },
-  Shoulders: { side: 'front', slugs: ['deltoids'], focusX: SIDE_CENTER_X, focusY: 350, span: 240 },
+  Shoulders: { side: 'front', slugs: ['deltoids'], focusX: 364, focusY: 350, span: 420 },
   Biceps: { side: 'front', slugs: ['biceps'], focusX: 526, focusY: 455, span: 140 },
   Triceps: { side: 'back', slugs: ['triceps'], focusX: 1235 - BODY_VIEW_W, focusY: 450, span: 160 },
   Quads: { side: 'front', slugs: ['quadriceps', 'adductors'], focusX: SIDE_CENTER_X, focusY: 810, span: 320 },
   Hamstrings: { side: 'back', slugs: ['hamstring'], focusX: SIDE_CENTER_X, focusY: 860, span: 300 },
-  Glutes: { side: 'back', slugs: ['gluteal'], focusX: SIDE_CENTER_X, focusY: 690, span: 220 },
+  Glutes: { side: 'back', slugs: ['gluteal'], focusX: 359, focusY: 699, span: 280 },
   Calves: { side: 'back', slugs: ['calves'], focusX: SIDE_CENTER_X, focusY: 1125, span: 340 },
   Core: { side: 'front', slugs: ['abs', 'obliques'], focusX: SIDE_CENTER_X, focusY: 565, span: 310 },
   Forearms: { side: 'front', slugs: ['forearm'], focusX: 580, focusY: 590, span: 220 },
@@ -153,24 +153,28 @@ export const MuscleFilterChip = memo(function MuscleFilterChip({
               left={HEATMAP_SIZE / 2 - view.focusX * pxPerUnit}
             />
           );
-        })() : (
-          <View style={styles.allRow}>
-            <BodyFigure
-              side="front"
-              targetSlugs={ALL_FRONT_TARGETS}
-              scale={0.14}
-              top={(HEATMAP_SIZE - 400 * 0.14) / 2}
-              left={0}
-            />
-            <BodyFigure
-              side="back"
-              targetSlugs={ALL_BACK_TARGETS}
-              scale={0.14}
-              top={(HEATMAP_SIZE - 400 * 0.14) / 2}
-              left={28 + 2}
-            />
-          </View>
-        )}
+        })() : (() => {
+          const allScale = HEATMAP_SIZE / 400;
+          const allBodyWidth = 200 * allScale;
+          return (
+            <View style={styles.allRow}>
+              <BodyFigure
+                side="front"
+                targetSlugs={ALL_FRONT_TARGETS}
+                scale={allScale}
+                top={(HEATMAP_SIZE - 400 * allScale) / 2}
+                left={0}
+              />
+              <BodyFigure
+                side="back"
+                targetSlugs={ALL_BACK_TARGETS}
+                scale={allScale}
+                top={(HEATMAP_SIZE - 400 * allScale) / 2}
+                left={allBodyWidth}
+              />
+            </View>
+          );
+        })()}
       </View>
       <T
         variant="smallSemi"
@@ -184,11 +188,11 @@ export const MuscleFilterChip = memo(function MuscleFilterChip({
 
 const styles = StyleSheet.create({
   chip: {
-    width: 80,
+    width: 90,
     alignItems: 'center',
     paddingHorizontal: 6,
-    paddingTop: 6,
-    paddingBottom: 7,
+    paddingTop: 7,
+    paddingBottom: 8,
     gap: 5,
     borderRadius: radius.lg,
     backgroundColor: colors.surface,
