@@ -14,20 +14,31 @@ import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { DraggableDraftList } from '../../components/draggable-draft-list';
 
 type PanConfig = {
-  onMoveShouldSetPanResponderCapture: () => boolean;
   onPanResponderGrant: (_e?: unknown, g?: { y0?: number }) => void;
   onPanResponderMove: (_e: unknown, g: { dy: number; moveY: number }) => void;
   onPanResponderRelease: () => void;
+  onPanResponderTerminate: () => void;
 };
 
 const ITEMS = [{ exerciseId: 'a' }, { exerciseId: 'b' }, { exerciseId: 'c' }];
 
-describe('DraggableDraftList gesture wiring', () => {
+function makeConfigs() {
+  const configs: PanConfig[] = [];
+  const originalCreate = PanResponder.create.bind(PanResponder);
+  jest.spyOn(PanResponder, 'create').mockImplementation((config: any) => {
+    configs.push(config as PanConfig);
+    return originalCreate(config);
+  });
+  return configs;
+}
+
+describe('DraggableDraftList handle gesture wiring', () => {
   let timingSpy: jest.SpyInstance;
   let springSpy: jest.SpyInstance;
   let renderer: ReactTestRenderer | null = null;
 
   beforeEach(() => {
+    jest.useFakeTimers();
     const completeImmediately = (value: any, config: any) => ({
       start: (cb?: (result: { finished: boolean }) => void) => {
         value.setValue(config.toValue);
@@ -47,17 +58,13 @@ describe('DraggableDraftList gesture wiring', () => {
     }
     timingSpy.mockRestore();
     springSpy.mockRestore();
+    jest.useRealTimers();
     jest.restoreAllMocks();
   });
 
-  it('lifts on long press and commits the projected order on drop', () => {
+  it('lifts after holding the handle and commits the projected order on release', () => {
     const onReorder = jest.fn();
-    const configs: PanConfig[] = [];
-    const originalCreate = PanResponder.create.bind(PanResponder);
-    jest.spyOn(PanResponder, 'create').mockImplementation((config: any) => {
-      configs.push(config as PanConfig);
-      return originalCreate(config);
-    });
+    const configs = makeConfigs();
 
     act(() => {
       renderer = create(
@@ -67,8 +74,7 @@ describe('DraggableDraftList gesture wiring', () => {
           renderItem={(item, _index, drag) => (
             <Pressable
               accessibilityLabel={`Drag ${item.exerciseId}`}
-              onLongPress={drag.onLongPress}
-              onPressOut={drag.onPressOut}>
+              {...(drag.panHandlers as any)}>
               <Text>{item.exerciseId}</Text>
             </Pressable>
           )}
@@ -77,34 +83,18 @@ describe('DraggableDraftList gesture wiring', () => {
     });
 
     const rows = renderer!.root.findAll(
-      (node) =>
-        typeof node.type === 'string' &&
-        Boolean(node.props?.onLayout) &&
-        Boolean(node.props?.onResponderTerminationRequest),
+      (node) => typeof node.type === 'string' && Boolean(node.props?.onLayout),
     );
     act(() => {
-      rows.forEach((row, index) => {
+      rows.forEach((row) => {
         row.props.onLayout({ nativeEvent: { layout: { x: 0, y: 0, width: 320, height: 64 } } });
-        expect(index).toBeLessThan(3);
       });
     });
 
-    const firstPressable = renderer!.root
-      .findAll(
-        (node) =>
-          node.props?.accessibilityLabel === 'Drag a' &&
-          typeof node.props?.onLongPress === 'function',
-      )
-      .at(0);
-    expect(firstPressable).toBeDefined();
-    act(() => {
-      firstPressable!.props.onLongPress();
-    });
-    expect(configs[0].onMoveShouldSetPanResponderCapture()).toBe(true);
-
     act(() => {
       configs[0].onPanResponderGrant(undefined, { y0: 100 });
-      configs[0].onPanResponderMove(undefined, { dy: 140, moveY: 600 });
+      jest.advanceTimersByTime(320);
+      configs[0].onPanResponderMove(undefined, { dy: 100, moveY: 600 });
       configs[0].onPanResponderRelease();
     });
 
@@ -114,13 +104,7 @@ describe('DraggableDraftList gesture wiring', () => {
 
   it('supports a second drag after the list has been reordered', () => {
     const onReorder = jest.fn();
-    const configs: PanConfig[] = [];
-    const originalCreate = PanResponder.create.bind(PanResponder);
-    jest.spyOn(PanResponder, 'create').mockImplementation((config: any) => {
-      const created = originalCreate(config);
-      configs.push({ ...(config as PanConfig), __pan: created.panHandlers } as any);
-      return created;
-    });
+    const configs = makeConfigs();
 
     function Harness() {
       const [items, setItems] = useState(ITEMS);
@@ -134,8 +118,7 @@ describe('DraggableDraftList gesture wiring', () => {
           renderItem={(item, _index, drag) => (
             <Pressable
               accessibilityLabel={`Drag ${item.exerciseId}`}
-              onLongPress={drag.onLongPress}
-              onPressOut={drag.onPressOut}>
+              {...(drag.panHandlers as any)}>
               <Text>{item.exerciseId}</Text>
             </Pressable>
           )}
@@ -148,10 +131,7 @@ describe('DraggableDraftList gesture wiring', () => {
     });
     const measureRows = () => {
       const rows = renderer!.root.findAll(
-        (node) =>
-          typeof node.type === 'string' &&
-          Boolean(node.props?.onLayout) &&
-          Boolean(node.props?.onResponderTerminationRequest),
+        (node) => typeof node.type === 'string' && Boolean(node.props?.onLayout),
       );
       act(() => {
         rows.forEach((row) => {
@@ -159,46 +139,63 @@ describe('DraggableDraftList gesture wiring', () => {
         });
       });
     };
-    const longPress = (id: string) => {
-      const node = renderer!.root
-        .findAll(
-          (n) =>
-            n.props?.accessibilityLabel === `Drag ${id}` &&
-            typeof n.props?.onLongPress === 'function',
-        )
-        .at(0);
-      expect(node).toBeDefined();
-      act(() => node!.props.onLongPress());
-      return node!;
-    };
-    const pressOut = (node: any) => {
-      act(() => node.props.onPressOut?.());
-    };
-    const armedConfig = () => configs.find((c) => c.onMoveShouldSetPanResponderCapture());
 
     measureRows();
 
-    let pressNode = longPress('a');
-    let config = armedConfig();
-    expect(config).toBeDefined();
     act(() => {
-      config!.onPanResponderGrant(undefined, { y0: 100 });
-      pressNode.props.onPressOut?.();
-      config!.onPanResponderMove(undefined, { dy: 100, moveY: 600 });
-      config!.onPanResponderRelease();
+      configs[0].onPanResponderGrant(undefined, { y0: 100 });
+      jest.advanceTimersByTime(320);
+      configs[0].onPanResponderMove(undefined, { dy: 100, moveY: 600 });
+      configs[0].onPanResponderRelease();
     });
     expect(onReorder).toHaveBeenLastCalledWith(['b', 'a', 'c']);
 
-    // Second drag: move 'c' up above 'b'.
-    pressNode = longPress('c');
-    config = armedConfig();
-    expect(config).toBeDefined();
+    // Second drag: configs[2] is still row 'c'. Move it up one slot.
     act(() => {
-      config!.onPanResponderGrant(undefined, { y0: 200 });
-      pressNode.props.onPressOut?.();
-      config!.onPanResponderMove(undefined, { dy: -100, moveY: 300 });
-      config!.onPanResponderRelease();
+      configs[2].onPanResponderGrant(undefined, { y0: 200 });
+      jest.advanceTimersByTime(320);
+      configs[2].onPanResponderMove(undefined, { dy: -100, moveY: 300 });
+      configs[2].onPanResponderRelease();
     });
     expect(onReorder).toHaveBeenLastCalledWith(['b', 'c', 'a']);
+  });
+
+  it('cancels a pending hold if the finger moves too soon', () => {
+    const onReorder = jest.fn();
+    const configs = makeConfigs();
+
+    act(() => {
+      renderer = create(
+        <DraggableDraftList
+          items={ITEMS}
+          onReorder={onReorder}
+          renderItem={(item, _index, drag) => (
+            <Pressable
+              accessibilityLabel={`Drag ${item.exerciseId}`}
+              {...(drag.panHandlers as any)}>
+              <Text>{item.exerciseId}</Text>
+            </Pressable>
+          )}
+        />,
+      );
+    });
+    const rows = renderer!.root.findAll(
+      (node) => typeof node.type === 'string' && Boolean(node.props?.onLayout),
+    );
+    act(() => {
+      rows.forEach((row) => {
+        row.props.onLayout({ nativeEvent: { layout: { x: 0, y: 0, width: 320, height: 64 } } });
+      });
+    });
+
+    act(() => {
+      configs[0].onPanResponderGrant(undefined, { y0: 100 });
+      configs[0].onPanResponderMove(undefined, { dy: 24, moveY: 124 });
+      jest.advanceTimersByTime(360);
+      configs[0].onPanResponderMove(undefined, { dy: 100, moveY: 200 });
+      configs[0].onPanResponderRelease();
+    });
+
+    expect(onReorder).not.toHaveBeenCalled();
   });
 });

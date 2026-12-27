@@ -213,11 +213,16 @@ describe('Workout builder exercise library fixes', () => {
     });
     const view = render();
 
-    const firstTitle = findPressable(view, 'Bench Press, exercise 1 of 3');
-    expect(firstTitle).toBeDefined();
-    expect(typeof firstTitle!.props.onAccessibilityAction).toBe('function');
+    const handle = view.root
+      .findAll(
+        (node) =>
+          node.props?.accessibilityLabel === 'Reorder Bench Press' &&
+          typeof node.props?.onAccessibilityAction === 'function',
+      )
+      .at(0);
+    expect(handle).toBeDefined();
     act(() => {
-      firstTitle!.props.onAccessibilityAction({ nativeEvent: { actionName: 'moveDown' } });
+      handle!.props.onAccessibilityAction({ nativeEvent: { actionName: 'moveDown' } });
     });
 
     expect(draftTitleLabels(view)).toEqual([
