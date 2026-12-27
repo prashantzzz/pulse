@@ -342,15 +342,19 @@ export function Card({
   gradient,
   padded = true,
   onPress,
+  onLayout,
 }: {
   children: React.ReactNode;
   style?: StyleProp<ViewStyle>;
   gradient?: keyof typeof gradients;
   padded?: boolean;
   onPress?: () => void;
+  onLayout?: (event: import('react-native').LayoutChangeEvent) => void;
 }) {
   const content = (
-    <View style={[styles.card, padded && { padding: spacing.md }, gradient && styles.cardGradient, style]}>
+    <View
+      onLayout={onLayout}
+      style={[styles.card, padded && { padding: spacing.md }, gradient && styles.cardGradient, style]}>
       {gradient ? (
         <LinearGradient colors={[...gradients[gradient]]} style={[StyleSheet.absoluteFill, { borderRadius: radius.lg }]} />
       ) : null}
@@ -750,10 +754,20 @@ export function Section({
 // Small pieces
 // ---------------------------------------------------------------------------
 
-export function Tag({ label, color = colors.accent, bg }: { label: string; color?: string; bg?: string }) {
+export function Tag({
+  label,
+  color = colors.accent,
+  bg,
+  style,
+}: {
+  label: string;
+  color?: string;
+  bg?: string;
+  style?: StyleProp<ViewStyle>;
+}) {
   return (
-    <View style={[styles.tag, { backgroundColor: bg ?? `${color}1F` }]}>
-      <T variant="micro" style={{ color, fontSize: 11, fontWeight: '600' }}>
+    <View style={[styles.tag, { backgroundColor: bg ?? `${color}1F` }, style]}>
+      <T variant="micro" style={{ color, fontSize: 11, fontWeight: '600', flexShrink: 1 }}>
         {label}
       </T>
     </View>

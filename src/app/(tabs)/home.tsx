@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Animated, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { useAnimatedValue } from '../../lib/useAnimatedValue';
@@ -344,9 +344,6 @@ export default function HomeScreen() {
   );
 }
 
-/** Fixed minimum height so every carousel card aligns to the same baseline. */
-const NEXT_MOVE_CARD_MIN_HEIGHT = 232;
-
 function NextMovesCarousel({
   moves,
   onStartPlan,
@@ -363,6 +360,38 @@ function NextMovesCarousel({
   const [w, setW] = useState(0);
   const [page, setPage] = useState(0);
   const scrollRef = useRef<ScrollView>(null);
+  const measuredHeightsRef = useRef<Record<number, number>>({});
+  const initialMovesKeyRef = useRef<string | null>(null);
+  const [cardMinHeight, setCardMinHeight] = useState<number | undefined>(undefined);
+  const movesKey = moves
+    .map((m) => `${m.kind}:${m.headline}:${m.detail}:${m.pct ?? ''}`)
+    .join('|');
+
+  useEffect(() => {
+    if (initialMovesKeyRef.current === null) {
+      initialMovesKeyRef.current = movesKey;
+      return;
+    }
+    if (initialMovesKeyRef.current === movesKey) return;
+    initialMovesKeyRef.current = movesKey;
+    measuredHeightsRef.current = {};
+    setCardMinHeight(undefined);
+  }, [movesKey]);
+
+  const handleCardLayout = useCallback(
+    (index: number, height: number) => {
+      const rounded = Math.ceil(height);
+      if (rounded <= 0) return;
+      measuredHeightsRef.current[index] = rounded;
+      if (Object.keys(measuredHeightsRef.current).length < moves.length) return;
+      let max = 0;
+      for (let i = 0; i < moves.length; i += 1) {
+        max = Math.max(max, measuredHeightsRef.current[i] ?? 0);
+      }
+      if (max > 0) setCardMinHeight((prev) => (prev === max ? prev : max));
+    },
+    [moves.length],
+  );
 
   if (moves.length === 1) {
     return <NextMoveCard move={moves[0]} onStartPlan={onStartPlan} onViewExercise={onViewExercise} onViewProgress={onViewProgress} onBrowsePlans={onBrowsePlans} />;
@@ -401,7 +430,15 @@ function NextMovesCarousel({
           }}>
           {moves.map((move, i) => (
             <View key={i} style={{ width: w, flexShrink: 0 }}>
-              <NextMoveCard move={move} onStartPlan={onStartPlan} onViewExercise={onViewExercise} onViewProgress={onViewProgress} onBrowsePlans={onBrowsePlans} />
+              <NextMoveCard
+                move={move}
+                minHeight={cardMinHeight}
+                onCardLayout={(height) => handleCardLayout(i, height)}
+                onStartPlan={onStartPlan}
+                onViewExercise={onViewExercise}
+                onViewProgress={onViewProgress}
+                onBrowsePlans={onBrowsePlans}
+              />
             </View>
           ))}
         </ScrollView>
@@ -442,12 +479,16 @@ function MuscleChip({ label }: { label: string }) {
 
 function NextMoveCard({
   move,
+  minHeight,
+  onCardLayout,
   onStartPlan,
   onViewExercise,
   onViewProgress,
   onBrowsePlans,
 }: {
   move: NextMove;
+  minHeight?: number;
+  onCardLayout?: (height: number) => void;
   onStartPlan: (planId: string) => void;
   onViewExercise: (exerciseId: string) => void;
   onViewProgress: (tab?: string) => void;
@@ -474,31 +515,31 @@ function NextMoveCard({
   }
 
   return (
-    <Card style={{ padding: spacing.lg, minHeight: NEXT_MOVE_CARD_MIN_HEIGHT }}>
-      <Row gap={12} align="flex-start" style={{ flex: 1 }}>
+    <Card
+      onLayout={(e) => onCardLayout?.(e.nativeEvent.layout.height)}
+      style={{ padding: spacing.lg, ...(minHeight ? { minHeight } : null) }}>
+      <Row gap={12} align="flex-start">
         <View style={[styles.nextIcon, { backgroundColor: meta.tint }]}>
           <Ionicons name={meta.icon as any} size={20} color={meta.color} />
         </View>
-        <View style={{ flex: 1, alignSelf: 'stretch', justifyContent: 'space-between', gap: 10 }}>
-          <View style={{ gap: 4 }}>
-            <T variant="bodySemi" style={{ fontSize: 15 }} numberOfLines={2}>
-              {move.headline}
-            </T>
-            <T variant="small" dim style={{ fontSize: 12.5 }} numberOfLines={3}>
-              {move.detail}
-            </T>
-            {move.pct != null ? (
-              <View style={{ marginTop: 6 }}>
-                <Row align="space-between" style={{ marginBottom: 4 }}>
-                  <T variant="micro" muted>
-                    vs all-time best
-                  </T>
-                  <MotionMetric value={`${move.pct}%`} variant="micro" style={{ color: colors.accent }} />
-                </Row>
-                <ProgressBar value={move.pct} color={move.pct > 92 ? colors.accent : colors.orange} height={7} />
-              </View>
-            ) : null}
-          </View>
+        <View style={{ flex: 1, gap: 4 }}>
+          <T variant="bodySemi" style={{ fontSize: 15 }} numberOfLines={2}>
+            {move.headline}
+          </T>
+          <T variant="small" dim style={{ fontSize: 12.5 }} numberOfLines={3}>
+            {move.detail}
+          </T>
+          {move.pct != null ? (
+            <View style={{ marginTop: 6 }}>
+              <Row align="space-between" style={{ marginBottom: 4 }}>
+                <T variant="micro" muted>
+                  vs all-time best
+                </T>
+                <MotionMetric value={`${move.pct}%`} variant="micro" style={{ color: colors.accent }} />
+              </Row>
+              <ProgressBar value={move.pct} color={move.pct > 92 ? colors.accent : colors.orange} height={7} />
+            </View>
+          ) : null}
           <Pressable
             onPress={handleAction}
             style={({ pressed }) => [styles.nextCta, { backgroundColor: colors.accent }, pressed && { opacity: 0.85 }]}>

@@ -475,8 +475,8 @@ function RecommendedHeroCard({
     <View style={styles.heroCard}>
       {/* Header Banner */}
       <View style={styles.templateHeader}>
-        <Row align="space-between">
-          <MotionReveal observe={false} delay={200} style={{ flex: 1 }}>
+        <Row align="space-between" gap={8}>
+          <MotionReveal observe={false} delay={200} style={{ flex: 1, minWidth: 0 }}>
             <Row gap={6} wrap style={{ flex: 1 }}>
               <Tag label="Recommended Pick" color={colors.gold} bg={colors.goldSoft} />
               <Tag label={template.experience} color={colors.accent} bg={colors.accentSoft} />
@@ -484,7 +484,7 @@ function RecommendedHeroCard({
               <Tag label={recommendation.emphasisBadge} color={colors.cyan} bg={`${colors.cyan}1E`} />
             </Row>
           </MotionReveal>
-          <T variant="micro" muted>
+          <T variant="micro" muted style={{ flexShrink: 0 }}>
             {template.durationLabel}
           </T>
         </Row>
@@ -609,16 +609,23 @@ function CardioGuidanceCard({ guidance }: { guidance: CardioGuidance }) {
           setOpen((o) => !o);
         }}
         style={styles.cardioHeader}>
-        <Row gap={8} align="center" style={{ flex: 1 }}>
+        <Row gap={8} align="center" style={{ flex: 1, minWidth: 0 }}>
           <View style={styles.cardioIconWrap}>
             <Ionicons name="heart-outline" size={16} color={colors.cyan} />
           </View>
-          <View style={{ flex: 1 }}>
-            <Row gap={6} align="center">
-              <T variant="smallSemi">{guidance.title}</T>
-              <Tag label={guidance.weeklySessions} color={colors.cyan} bg={`${colors.cyan}1E`} />
-            </Row>
-            <T variant="micro" dim numberOfLines={1} style={{ marginTop: 2 }}>
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <T variant="smallSemi" style={{ lineHeight: 19 }}>
+              {guidance.title}
+            </T>
+            <View style={{ marginTop: 5, maxWidth: '100%', alignItems: 'flex-start' }}>
+              <Tag
+                label={guidance.weeklySessions}
+                color={colors.cyan}
+                bg={`${colors.cyan}1E`}
+                style={{ maxWidth: '100%' }}
+              />
+            </View>
+            <T variant="micro" dim style={{ marginTop: 4, lineHeight: 15 }}>
               {guidance.subtitle}
             </T>
           </View>
@@ -630,11 +637,11 @@ function CardioGuidanceCard({ guidance }: { guidance: CardioGuidance }) {
         <View style={{ gap: 8, paddingTop: 6 }}>
           {guidance.sessions.map((sess, idx) => (
             <View key={idx} style={styles.cardioSessionRow}>
-              <Row align="space-between">
-                <T variant="smallSemi" style={{ color: colors.text }}>
+              <Row align="space-between" gap={8}>
+                <T variant="smallSemi" style={{ color: colors.text, flex: 1, minWidth: 0 }}>
                   {sess.name}
                 </T>
-                <T variant="micro" accent>
+                <T variant="micro" accent style={{ flexShrink: 0 }}>
                   {sess.duration}
                 </T>
               </Row>
@@ -682,8 +689,8 @@ function TemplateCard({
     <View style={styles.templateCard}>
       {/* Top Banner */}
       <View style={styles.templateHeader}>
-        <Row align="space-between">
-          <Row gap={6} wrap style={{ flex: 1 }}>
+        <Row align="space-between" gap={8}>
+          <Row gap={6} wrap style={{ flex: 1, minWidth: 0 }}>
             {template.isRecommended ? (
               <Tag
                 label={template.scientificBadge ?? 'Recommended'}
@@ -694,7 +701,7 @@ function TemplateCard({
             <Tag label={template.experience} color={colors.accent} bg={colors.accentSoft} />
             <Tag label={`${template.daysPerWeek} Days`} color={colors.textDim} bg={colors.surface3} />
           </Row>
-          <T variant="micro" muted>
+          <T variant="micro" muted style={{ flexShrink: 0 }}>
             {template.durationLabel}
           </T>
         </Row>
@@ -892,6 +899,7 @@ const styles = StyleSheet.create({
   cardioHeader: {
     flexDirection: 'row',
     alignItems: 'center',
+    gap: 8,
     paddingHorizontal: spacing.md,
     paddingVertical: 10,
   },
