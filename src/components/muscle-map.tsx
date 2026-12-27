@@ -1,8 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Platform, StyleSheet, View } from 'react-native';
+import { Animated, Platform, StyleSheet, View } from 'react-native';
 import Body, { type BodyPartStyles, type ExtendedBodyPart, type Slug } from 'react-native-body-highlighter';
 
-import { staggerDrive, useEntranceActive, useReducedMotion } from '../motion';
+import { EASE, staggerDrive, useEntranceActive, useReducedMotion } from '../motion';
+import { useAnimatedValue } from '../lib/useAnimatedValue';
 import { colors } from '../theme';
 import type { Exercise, MuscleGroup, MuscleSlug } from '../types';
 import { T } from './Text';
@@ -216,6 +217,7 @@ function FigurePanel({
   palette = [colors.zoneLow, colors.zoneMod, colors.zoneWell] as [string, string, string],
   strokeColor = colors.accent,
   pulseFraction = 1,
+  bloom,
 }: {
   side: Side;
   label: string;
@@ -230,14 +232,25 @@ function FigurePanel({
   /** stroke used for the selected muscle */
   strokeColor?: string;
   pulseFraction?: number;
+  /** Native entrance bloom (0 → 1); omitted on web where paths bloom individually. */
+  bloom?: Animated.Value | null;
 }) {
   const [panelW, setPanelW] = useState(0);
   // fit the figure inside the panel without overflowing either dimension
   const scale = panelW > 0 ? Math.min(height / VIEW_H, (panelW - 16) / VIEW_W) : height / VIEW_H;
+  const bloomStyle = bloom
+    ? {
+        opacity: bloom,
+        transform: [
+          { scale: bloom.interpolate({ inputRange: [0, 1], outputRange: [0.88, 1] }) },
+          { translateY: bloom.interpolate({ inputRange: [0, 1], outputRange: [10, 0] }) },
+        ],
+      }
+    : null;
 
   return (
     <View style={styles.figure} onLayout={(e) => setPanelW(e.nativeEvent.layout.width)}>
-      <View style={styles.figureInner}>
+      <Animated.View style={[styles.figureInner, bloomStyle]}>
         <Body
           data={buildData(side, intensity, selected, selectedSlug, strokeColor, pulseFraction, palette)}
           side={side}
@@ -250,7 +263,7 @@ function FigurePanel({
           colors={palette}
           onBodyPartPress={onPress}
         />
-      </View>
+      </Animated.View>
       <T variant="micro" muted style={styles.label}>
         {label}
       </T>
@@ -285,10 +298,46 @@ export function MuscleMap({
 
   const pulseFraction = usePulseAnimation(Boolean(selGroup || selSlug), 1800);
 
-  // First-visit muscle bloom: highlighted regions cascade in on web.
+  // First-visit muscle bloom: highlighted regions cascade in on web; native
+  // animates each anatomical panel with a staggered scale/fade bloom.
   const rootRef = useRef<unknown>(null);
   const active = useEntranceActive();
   const reduced = useReducedMotion();
+  const nativeBloom = active && !reduced && Platform.OS !== 'web';
+  const frontBloom = useAnimatedValue(nativeBloom ? 0 : 1);
+  const backBloom = useAnimatedValue(nativeBloom ? 0 : 1);
+
+  useEffect(() => {
+    if (!nativeBloom) {
+      frontBloom.stopAnimation();
+      backBloom.stopAnimation();
+      frontBloom.setValue(1);
+      backBloom.setValue(1);
+      return;
+    }
+    frontBloom.setValue(0);
+    backBloom.setValue(0);
+    const front = Animated.timing(frontBloom, {
+      toValue: 1,
+      duration: 520,
+      delay: 120,
+      easing: EASE.entrance,
+      useNativeDriver: true,
+    });
+    const back = Animated.timing(backBloom, {
+      toValue: 1,
+      duration: 520,
+      delay: 220,
+      easing: EASE.entrance,
+      useNativeDriver: true,
+    });
+    front.start();
+    back.start();
+    return () => {
+      front.stop();
+      back.stop();
+    };
+  }, [nativeBloom, frontBloom, backBloom]);
 
   useLayoutEffect(() => {
     if (!active || Platform.OS !== 'web' || reduced) return;
@@ -353,8 +402,30 @@ export function MuscleMap({
 
   return (
     <View ref={rootRef as never} style={{ flexDirection: 'row', height, gap: 8 }}>
-      <FigurePanel side="front" label="Front" intensity={intensity} selected={selGroup} selectedSlug={selSlug} onPress={press} height={height} gender={gender} pulseFraction={pulseFraction} />
-      <FigurePanel side="back" label="Back" intensity={intensity} selected={selGroup} selectedSlug={selSlug} onPress={press} height={height} gender={gender} pulseFraction={pulseFraction} />
+      <FigurePanel
+        side="front"
+        label="Front"
+        intensity={intensity}
+        selected={selGroup}
+        selectedSlug={selSlug}
+        onPress={press}
+        height={height}
+        gender={gender}
+        pulseFraction={pulseFraction}
+        bloom={Platform.OS !== 'web' ? frontBloom : null}
+      />
+      <FigurePanel
+        side="back"
+        label="Back"
+        intensity={intensity}
+        selected={selGroup}
+        selectedSlug={selSlug}
+        onPress={press}
+        height={height}
+        gender={gender}
+        pulseFraction={pulseFraction}
+        bloom={Platform.OS !== 'web' ? backBloom : null}
+      />
     </View>
   );
 }

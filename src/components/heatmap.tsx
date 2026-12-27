@@ -1,7 +1,8 @@
-import { useLayoutEffect, useRef } from 'react';
-import { Platform, View, StyleSheet, ScrollView } from 'react-native';
+import { useEffect, useLayoutEffect, useRef } from 'react';
+import { Animated, Platform, View, StyleSheet, ScrollView } from 'react-native';
 
-import { useEntranceActive, useReducedMotion } from '../motion';
+import { EASE, useEntranceActive, useReducedMotion } from '../motion';
+import { useAnimatedValue } from '../lib/useAnimatedValue';
 import { colors, radius, useAccent } from '../theme';
 import { T } from './Text';
 import type { ProgressTimeframe } from './progress/shared';
@@ -56,6 +57,31 @@ export function CalendarHeatmap({
   const active = useEntranceActive();
   const reduced = useReducedMotion();
   const dataKey = weeks.map((w) => w.map((d) => `${d.date}:${d.intensity.toFixed(2)}`).join('|')).join(';');
+
+  // Native first-visit wave: drive every week column from one shared Animated
+  // value so the grid lights left-to-right with staggered opacity + scale.
+  const nativeAnimated = active && !reduced && Platform.OS !== 'web';
+  const wave = useAnimatedValue(nativeAnimated ? 0 : 1);
+  const colStep = Math.min(30, Math.max(8, 640 / Math.max(1, numWeeks)));
+  const waveDuration = Math.max(760, numWeeks * colStep + 260);
+
+  useEffect(() => {
+    if (!nativeAnimated) {
+      wave.stopAnimation();
+      wave.setValue(1);
+      return;
+    }
+    wave.stopAnimation();
+    wave.setValue(0);
+    Animated.timing(wave, {
+      toValue: 1,
+      duration: waveDuration,
+      delay: 220,
+      easing: EASE.entrance,
+      useNativeDriver: false,
+    }).start();
+    return () => wave.stopAnimation();
+  }, [nativeAnimated, wave, dataKey, waveDuration]);
 
   useLayoutEffect(() => {
     if (!active || Platform.OS !== 'web' || reduced) return;
@@ -158,37 +184,58 @@ export function CalendarHeatmap({
 
           {/* Grid columns */}
           <View style={{ flexDirection: 'row' }}>
-            {weeks.map((week, wi) => (
-              <View key={wi} style={{ marginRight: wi < numWeeks - 1 ? BLOCK_GAP : 0 }}>
-                {week.map((day, di) => {
-                  const bg = intensityColor(day.intensity, colors.accent);
-                  const hasSession = day.intensity > 0;
-                  const isSelected = selectedDate === day.date;
-                  return (
-                    <View
-                      key={di}
-                      {...(Platform.OS === 'web'
-                        ? ({ dataSet: { heat: '1', col: String(wi), row: String(di) } } as any)
-                        : {})}
-                      onTouchEnd={onDayPress ? () => onDayPress(day) : undefined}
-                      style={{
-                        width: BLOCK_SIZE,
-                        height: BLOCK_SIZE,
-                        marginBottom: BLOCK_GAP,
-                        borderRadius: 3,
-                        backgroundColor: bg,
-                        borderWidth: isSelected ? 2 : 1,
-                        borderColor: isSelected
-                          ? colors.white
-                          : hasSession
-                          ? `${colors.accent}66`
-                          : colors.border,
-                      }}
-                    />
-                  );
-                })}
-              </View>
-            ))}
+            {weeks.map((week, wi) => {
+              let columnStyle: object | null = null;
+              if (nativeAnimated) {
+                const start = Math.min(0.999, (wi * colStep) / waveDuration);
+                const end = Math.min(1, start + Math.max(0.18, 220 / waveDuration));
+                const columnAnim = wave.interpolate({
+                  inputRange: [start, end],
+                  outputRange: [0, 1],
+                  extrapolate: 'clamp',
+                });
+                columnStyle = {
+                  opacity: columnAnim,
+                  transform: [
+                    { translateY: columnAnim.interpolate({ inputRange: [0, 1], outputRange: [6, 0] }) },
+                    { scale: columnAnim.interpolate({ inputRange: [0, 1], outputRange: [0.9, 1] }) },
+                  ],
+                };
+              }
+              return (
+                <Animated.View
+                  key={wi}
+                  style={[{ marginRight: wi < numWeeks - 1 ? BLOCK_GAP : 0 }, columnStyle]}>
+                  {week.map((day, di) => {
+                    const bg = intensityColor(day.intensity, colors.accent);
+                    const hasSession = day.intensity > 0;
+                    const isSelected = selectedDate === day.date;
+                    return (
+                      <View
+                        key={di}
+                        {...(Platform.OS === 'web'
+                          ? ({ dataSet: { heat: '1', col: String(wi), row: String(di) } } as any)
+                          : {})}
+                        onTouchEnd={onDayPress ? () => onDayPress(day) : undefined}
+                        style={{
+                          width: BLOCK_SIZE,
+                          height: BLOCK_SIZE,
+                          marginBottom: BLOCK_GAP,
+                          borderRadius: 3,
+                          backgroundColor: bg,
+                          borderWidth: isSelected ? 2 : 1,
+                          borderColor: isSelected
+                            ? colors.white
+                            : hasSession
+                            ? `${colors.accent}66`
+                            : colors.border,
+                        }}
+                      />
+                    );
+                  })}
+                </Animated.View>
+              );
+            })}
           </View>
         </View>
       </ScrollView>
