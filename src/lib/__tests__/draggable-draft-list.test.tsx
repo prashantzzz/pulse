@@ -7,6 +7,7 @@ jest.mock('../../lib/haptics', () => ({
   hapticsMedium: jest.fn(),
 }));
 
+import React, { useState } from 'react';
 import { Animated, PanResponder, Pressable, Text } from 'react-native';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 
@@ -109,5 +110,95 @@ describe('DraggableDraftList gesture wiring', () => {
 
     expect(onReorder).toHaveBeenCalledTimes(1);
     expect(onReorder).toHaveBeenCalledWith(['b', 'a', 'c']);
+  });
+
+  it('supports a second drag after the list has been reordered', () => {
+    const onReorder = jest.fn();
+    const configs: PanConfig[] = [];
+    const originalCreate = PanResponder.create.bind(PanResponder);
+    jest.spyOn(PanResponder, 'create').mockImplementation((config: any) => {
+      const created = originalCreate(config);
+      configs.push({ ...(config as PanConfig), __pan: created.panHandlers } as any);
+      return created;
+    });
+
+    function Harness() {
+      const [items, setItems] = useState(ITEMS);
+      return (
+        <DraggableDraftList
+          items={items}
+          onReorder={(ids) => {
+            onReorder(ids);
+            setItems(ids.map((id) => ITEMS.find((it) => it.exerciseId === id)!));
+          }}
+          renderItem={(item, _index, drag) => (
+            <Pressable
+              accessibilityLabel={`Drag ${item.exerciseId}`}
+              onLongPress={drag.onLongPress}
+              onPressOut={drag.onPressOut}>
+              <Text>{item.exerciseId}</Text>
+            </Pressable>
+          )}
+        />
+      );
+    }
+
+    act(() => {
+      renderer = create(<Harness />);
+    });
+    const measureRows = () => {
+      const rows = renderer!.root.findAll(
+        (node) =>
+          typeof node.type === 'string' &&
+          Boolean(node.props?.onLayout) &&
+          Boolean(node.props?.onResponderTerminationRequest),
+      );
+      act(() => {
+        rows.forEach((row) => {
+          row.props.onLayout({ nativeEvent: { layout: { x: 0, y: 0, width: 320, height: 64 } } });
+        });
+      });
+    };
+    const longPress = (id: string) => {
+      const node = renderer!.root
+        .findAll(
+          (n) =>
+            n.props?.accessibilityLabel === `Drag ${id}` &&
+            typeof n.props?.onLongPress === 'function',
+        )
+        .at(0);
+      expect(node).toBeDefined();
+      act(() => node!.props.onLongPress());
+      return node!;
+    };
+    const pressOut = (node: any) => {
+      act(() => node.props.onPressOut?.());
+    };
+    const armedConfig = () => configs.find((c) => c.onMoveShouldSetPanResponderCapture());
+
+    measureRows();
+
+    let pressNode = longPress('a');
+    let config = armedConfig();
+    expect(config).toBeDefined();
+    act(() => {
+      config!.onPanResponderGrant(undefined, { y0: 100 });
+      pressNode.props.onPressOut?.();
+      config!.onPanResponderMove(undefined, { dy: 100, moveY: 600 });
+      config!.onPanResponderRelease();
+    });
+    expect(onReorder).toHaveBeenLastCalledWith(['b', 'a', 'c']);
+
+    // Second drag: move 'c' up above 'b'.
+    pressNode = longPress('c');
+    config = armedConfig();
+    expect(config).toBeDefined();
+    act(() => {
+      config!.onPanResponderGrant(undefined, { y0: 200 });
+      pressNode.props.onPressOut?.();
+      config!.onPanResponderMove(undefined, { dy: -100, moveY: 300 });
+      config!.onPanResponderRelease();
+    });
+    expect(onReorder).toHaveBeenLastCalledWith(['b', 'c', 'a']);
   });
 });

@@ -86,6 +86,11 @@ export function DraggableDraftList<T extends { exerciseId: string }>({
   scrollLimitRef?: { current: number };
 }) {
   const [draggingId, setDraggingId] = useState<string | null>(null);
+  // Bumped after each committed/cancelled drag so row Pressables and their
+  // gesture responders remount fresh. Some Android Pressable instances stay
+  // stuck in their long-press state after a PanResponder takeover, which made
+  // reordering only work once per screen visit.
+  const [rowGeneration, setRowGeneration] = useState(0);
 
   const itemsRef = useRef(items);
   const onReorderRef = useRef(onReorder);
@@ -306,7 +311,10 @@ export function DraggableDraftList<T extends { exerciseId: string }>({
       const currentIds = itemsRef.current.map((it) => it.exerciseId);
       const changed =
         order.length !== currentIds.length || order.some((id, i) => id !== currentIds[i]);
-      if (changed) onReorderRef.current(order);
+      if (changed) {
+        onReorderRef.current(order);
+        setRowGeneration((g) => g + 1);
+      }
     },
     [resetRows, setDragging],
   );
@@ -429,6 +437,7 @@ export function DraggableDraftList<T extends { exerciseId: string }>({
       shiftsRef.current.clear();
       dragRef.current = null;
       setDragging(null);
+      setRowGeneration((g) => g + 1);
     },
     [animateTranslate, cancelPendingMoveFrame, setDragging, stopAutoScroll],
   );
@@ -449,7 +458,7 @@ export function DraggableDraftList<T extends { exerciseId: string }>({
     <View style={styles.list}>
       {items.map((item, index) => (
         <DraggableDraftRow
-          key={item.exerciseId}
+          key={`${item.exerciseId}:${rowGeneration}`}
           item={item}
           index={index}
           dragEnabled={items.length > 1}
