@@ -515,7 +515,6 @@ export default function BuilderScreen() {
         <View style={styles.sectionDivider} />
 
         {/* Exercise Library Browser Section */}
-        <MotionReveal delay={120} observe={false}>
         <View style={{ marginTop: spacing.md }}>
           <Row align="space-between" style={{ marginBottom: spacing.xs }}>
             <View>
@@ -575,11 +574,10 @@ export default function BuilderScreen() {
 
           {/* Exercise Items List */}
           <View style={{ marginTop: spacing.sm, gap: spacing.sm }}>
-            {libraryResults.map((ex, li) => {
+            {libraryResults.map((ex) => {
               const isAdded = drafts.some((d) => d.exerciseId === ex.id);
               return (
-                <MotionReveal key={ex.id} variant="row" delay={Math.min(li, 8) * 40} observe={false}>
-                <View style={styles.libraryRow}>
+                <View key={ex.id} style={styles.libraryRow}>
                   {/* Tapping the info section opens /exercise/${id} */}
                   <Pressable
                     onPress={() => router.push(`/exercise/${ex.id}` as never)}
@@ -623,7 +621,6 @@ export default function BuilderScreen() {
                     </T>
                   </Pressable>
                 </View>
-                </MotionReveal>
               );
             })}
 
@@ -644,7 +641,6 @@ export default function BuilderScreen() {
             ) : null}
           </View>
         </View>
-        </MotionReveal>
       </Screen>
 
       {/* Filter BottomSheet */}

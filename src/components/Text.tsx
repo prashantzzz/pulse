@@ -28,52 +28,92 @@ const weightMap = {
   bold: { fontWeight: '700' },
 } as const;
 
-export function T({
-  variant = 'body',
+function textStyle(
+  variant: TextVariant,
+  color: string | undefined,
+  dim: boolean | undefined,
+  muted: boolean | undefined,
+  accent: boolean | undefined,
+  center: boolean | undefined,
+  weight: TextProps['weight'],
+  style: StyleProp<TextStyle>,
+) {
+  return [
+    type[variant],
+    // PULSE is a dark theme - light text is the default so no text ever
+    // renders invisible on a dark surface. Override with dim/muted/accent
+    // or an explicit `color` (e.g. dark text on lime buttons).
+    { color: colors.text },
+    dim && { color: colors.textDim },
+    muted && { color: colors.textMuted },
+    accent && { color: colors.accent },
+    color && { color },
+    center && { textAlign: 'center' as const },
+    weight && weightMap[weight],
+    style,
+  ];
+}
+
+/** Plain static text - no motion hooks or subscriptions on the hot path. */
+function StaticText({
+  variant,
   color,
   dim,
   muted,
   accent,
   center,
   weight,
-  countUp,
-  noCount,
   style,
   children,
+  countUp: _countUp,
+  noCount: _noCount,
   ...rest
-}: TextProps) {
+}: TextProps & { variant: TextVariant }) {
+  return (
+    <RNText style={textStyle(variant, color, dim, muted, accent, center, weight, style)} {...rest}>
+      {children}
+    </RNText>
+  );
+}
+
+/** Numeric / count-up text - only these labels pay for animation hooks. */
+function AnimatedMetricText({
+  variant,
+  color,
+  dim,
+  muted,
+  accent,
+  center,
+  weight,
+  style,
+  children,
+  countUp: _countUp,
+  noCount: _noCount,
+  ...rest
+}: TextProps & { variant: TextVariant }) {
   const nodeRef = useRef<unknown>(null);
-  const isNumericVariant = variant === 'num' || variant === 'numLg' || variant === 'numSm';
-  const animateNumber = (isNumericVariant || Boolean(countUp)) && !noCount;
-  const shownChildren = useCountUp(children, animateNumber, nodeRef);
+  const shownChildren = useCountUp(children, true, nodeRef);
   const a11yLabel =
     rest.accessibilityLabel ??
-    (animateNumber && (typeof children === 'string' || typeof children === 'number')
-      ? String(children)
-      : undefined);
+    (typeof children === 'string' || typeof children === 'number' ? String(children) : undefined);
 
   return (
     <RNText
       ref={nodeRef as never}
       accessibilityLabel={a11yLabel}
-      style={[
-        type[variant],
-        // PULSE is a dark theme - light text is the default so no text ever
-        // renders invisible on a dark surface. Override with dim/muted/accent
-        // or an explicit `color` (e.g. dark text on lime buttons).
-        { color: colors.text },
-        dim && { color: colors.textDim },
-        muted && { color: colors.textMuted },
-        accent && { color: colors.accent },
-        color && { color },
-        center && { textAlign: 'center' },
-        weight && weightMap[weight],
-        style,
-      ]}
+      style={textStyle(variant, color, dim, muted, accent, center, weight, style)}
       {...rest}>
       {shownChildren}
     </RNText>
   );
+}
+
+export function T(props: TextProps) {
+  const variant = props.variant ?? 'body';
+  const isNumericVariant = variant === 'num' || variant === 'numLg' || variant === 'numSm';
+  const animateNumber = (isNumericVariant || Boolean(props.countUp)) && !props.noCount;
+  if (animateNumber) return <AnimatedMetricText {...props} variant={variant} />;
+  return <StaticText {...props} variant={variant} />;
 }
 
 /**

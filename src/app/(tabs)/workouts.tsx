@@ -159,7 +159,6 @@ export default function WorkoutsScreen() {
       onSwipeLeft={() => router.navigate('/(tabs)/progress' as never)}
       contentStyle={{ paddingBottom: layout.tabContentBottomPad, paddingTop: layout.screenTopPad }}>
       {/* Header */}
-      <MotionReveal observe={false}>
       <Row align="space-between" style={{ marginBottom: spacing.md }}>
         <View style={{ flex: 1 }}>
           <T variant="h2">My Workouts</T>
@@ -189,7 +188,6 @@ export default function WorkoutsScreen() {
           </Pressable>
         </Row>
       </Row>
-      </MotionReveal>
 
       {/* Main Tabs: My Plans | Templates */}
       <Segmented options={['My Plans', 'Templates']} value={tab} onChange={setTab} />
