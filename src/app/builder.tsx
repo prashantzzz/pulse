@@ -352,6 +352,7 @@ export default function BuilderScreen() {
         scroll
         scrollRef={scrollRef}
         scrollProps={{
+          scrollEnabled: !reorderingDrafts,
           scrollEventThrottle: 16,
           bounces: !reorderingDrafts,
           overScrollMode: reorderingDrafts ? 'never' : 'auto',
@@ -415,7 +416,7 @@ export default function BuilderScreen() {
           <View style={{ marginTop: spacing.md }}>
             <Row align="space-between" style={{ marginBottom: 6 }}>
               <T variant="label" accent>
-                ADDED EXERCISES ({drafts.length})
+                ADDED EXERCISES
               </T>
               {drafts.length > 0 ? (
                 <T variant="micro" muted>
@@ -443,41 +444,38 @@ export default function BuilderScreen() {
                   const e = EXERCISE_MAP[d.exerciseId];
                   if (!e) return null;
                   return (
-                    <View style={[styles.draftRow, drag.dragging && { borderColor: colors.accent }]}>
+                    <Pressable
+                      onPress={() => router.push(`/exercise/${d.exerciseId}` as never)}
+                      onLongPress={drag.onLongPress}
+                      onPressOut={drag.onPressOut}
+                      delayLongPress={300}
+                      accessibilityLabel={`${e.name}, exercise ${i + 1} of ${drafts.length}`}
+                      accessibilityHint={
+                        drag.dragEnabled
+                          ? 'Press and hold to reorder. Tap to view exercise.'
+                          : 'Tap to view exercise.'
+                      }
+                      {...dragAccessibilityProps(drag)}
+                      style={({ pressed }) => [
+                        styles.draftRow,
+                        drag.dragging && { borderColor: colors.accent },
+                        pressed && !drag.dragging && { opacity: 0.92 },
+                      ]}>
                       <Pressable
                         onPress={() => router.push(`/exercise/${d.exerciseId}` as never)}
-                        onLongPress={drag.onLongPress}
-                        onPressOut={drag.onPressOut}
-                        delayLongPress={300}
                         hitSlop={4}
                         accessibilityRole="button"
-                        accessibilityLabel={`Open ${e.name}`}
-                        accessibilityHint={drag.dragEnabled ? 'Tap for details, press and hold to reorder' : 'Tap for exercise details'}>
+                        accessibilityLabel={`Open ${e.name}`}>
                         <ExerciseThumb exerciseId={d.exerciseId} muscle={e.muscleGroup} size={40} />
                       </Pressable>
                       <View style={{ flex: 1, gap: 2 }}>
-                        <Pressable
-                          onPress={() => router.push(`/exercise/${d.exerciseId}` as never)}
-                          onLongPress={drag.onLongPress}
-                          onPressOut={drag.onPressOut}
-                          delayLongPress={300}
-                          hitSlop={4}
-                          accessibilityLabel={`${e.name}, exercise ${i + 1} of ${drafts.length}`}
-                          accessibilityHint={drag.dragEnabled ? 'Press and hold to reorder' : undefined}
-                          {...dragAccessibilityProps(drag)}>
-                          <Row gap={4} align="center">
-                            <T variant="bodySemi" numberOfLines={1} style={{ flex: 1, fontSize: 14 }}>
-                              {i + 1}. {e.name}
-                            </T>
-                            <Ionicons name="information-circle-outline" size={14} color={colors.textDim} />
-                          </Row>
-                        </Pressable>
-                        <Pressable
-                          onPress={() => setEditingIndex(i)}
-                          onLongPress={drag.onLongPress}
-                          onPressOut={drag.onPressOut}
-                          delayLongPress={300}
-                          hitSlop={4}>
+                        <Row gap={4} align="center">
+                          <T variant="bodySemi" numberOfLines={1} style={{ flex: 1, fontSize: 14 }}>
+                            {i + 1}. {e.name}
+                          </T>
+                          <Ionicons name="information-circle-outline" size={14} color={colors.textDim} />
+                        </Row>
+                        <Pressable onPress={() => setEditingIndex(i)} hitSlop={4}>
                           <Row gap={6} align="center">
                             <View style={styles.setsPill}>
                               <T variant="micro" accent style={{ fontWeight: '700' }}>
@@ -504,7 +502,7 @@ export default function BuilderScreen() {
                         accessibilityLabel={`Remove ${e.name}`}>
                         <Ionicons name="close" size={18} color={colors.textMuted} />
                       </Pressable>
-                    </View>
+                    </Pressable>
                   );
                 }}
               />
