@@ -2,6 +2,7 @@ import mockAsyncStorage from '@react-native-async-storage/async-storage/jest/asy
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { usePulse } from '../../store/useStore';
 import { useAuth } from '../../store/useAuth';
+import { supabase } from '../supabase';
 import { syncUserDataFromCloud } from '../sync';
 
 jest.mock('@react-native-async-storage/async-storage', () => mockAsyncStorage);
@@ -266,6 +267,7 @@ describe('Clear Data & Instant App Open Lifecycle', () => {
       expect(useAuth.getState().isAuthenticated).toBe(true);
       expect(useAuth.getState().isVerifyingUser).toBe(false);
 
+      jest.mocked(supabase.from).mockClear();
       // Simulate Supabase emitting SIGNED_IN for the already-authenticated session
       if (authStateChangeCallback) {
         await authStateChangeCallback('SIGNED_IN', {
@@ -273,6 +275,7 @@ describe('Clear Data & Instant App Open Lifecycle', () => {
         });
       }
 
+      expect(supabase.from).not.toHaveBeenCalled();
       // Must remain false - no loader flicker
       expect(useAuth.getState().isVerifyingUser).toBe(false);
 

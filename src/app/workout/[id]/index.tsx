@@ -1,3 +1,4 @@
+import { cardioExercise, cardioSummary, hasCardioData } from '../../../lib/coaching';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
@@ -26,7 +27,7 @@ import { MotionReveal, useEntranceActive, useSweep } from '../../../motion';
 import { AnimatedChevron, CollapsibleContent } from '../../../components/collapsible';
 import { EXERCISE_MAP } from '../../../data/exercises';
 import { formatDuration } from '../../../lib/format';
-import { bestForExercise, previousSet, exerciseInvolvesWeights, getDefaultSetValues } from '../../../lib/stats';
+import { safeTs, bestForExercise, previousSet, exerciseInvolvesWeights, getDefaultSetValues } from '../../../lib/stats';
 import { toUserWeight, formatWeight } from '../../../lib/units';
 import type { ExerciseBest } from '../../../lib/stats';
 import { useNow, usePulse } from '../../../store/useStore';
@@ -102,7 +103,7 @@ function ExerciseAccordionCard({
   isNext?: boolean;
   doneCount: number;
   totalCount: number;
-  prevValues: Map<string, { weightKg: number | null; reps: number | null }>;
+  prevValues: Map<string, { weightKg: number | null; reps: number | null; cardioLabel?: string }>;
   /** Compact all-time PR for this exercise, e.g. "45kg × 4" */
   prLabel?: string | null;
   nextExerciseId?: string;
@@ -153,7 +154,7 @@ function ExerciseAccordionCard({
           <View style={{ flex: 1 }}>
             <T variant="bodySemi">{ex.name}</T>
             <T variant="micro" muted>
-              {ex.equipment} · {we.targetReps} reps
+              {ex.movement === 'Cardio' ? (we.targetReps?.endsWith(' min') ? `Cardio · Target ${we.targetReps}` : 'Cardio · Distance, time or reps') : `${ex.equipment} · ${we.targetReps} reps`}
             </T>
           </View>
         </Pressable>
@@ -185,6 +186,7 @@ function ExerciseAccordionCard({
       <CollapsibleContent isOpen={isOpen} style={{ gap: 6, marginTop: spacing.sm }}>
         {(() => {
           const isBodyweight = !exerciseInvolvesWeights(we.exerciseId);
+          const cardio = cardioExercise(we.exerciseId);
           return (
             <>
               <Row align="space-between" style={{ paddingHorizontal: 12, marginBottom: 2 }}>
@@ -195,7 +197,7 @@ function ExerciseAccordionCard({
                   LAST TIME
                 </T>
                 <T variant="micro" muted style={{ fontSize: 10, width: 106, textAlign: 'right' }}>
-                  {isBodyweight ? 'REPS' : `${weightUnit.toUpperCase()} × REPS`}
+                  {cardio ? 'CARDIO' : isBodyweight ? 'REPS' : `${weightUnit.toUpperCase()} × REPS`}
                 </T>
               </Row>
               {we.sets.map((s, si) => (
@@ -203,6 +205,7 @@ function ExerciseAccordionCard({
                 <SetRow
                   index={s.setIndex}
                   setType={s.setType}
+                  cardioLabel={cardio ? cardioSummary(s) : undefined}
                   weight={s.weightKg}
                   reps={s.reps}
                   prev={prevValues.get(`${we.exerciseId}:${s.setIndex}`)}
@@ -638,10 +641,22 @@ export default function ActiveWorkoutScreen() {
   // historical values per exercise+set — same lookup as the set logger, so the
   // "LAST TIME" previews never disagree with what the logger pre-fills.
   // Fills every set evenly across the exercise with fallback to remembered/plan defaults.
-  const prevValues = new Map<string, { weightKg: number | null; reps: number | null }>();
+  const prevValues = new Map<string, { weightKg: number | null; reps: number | null; cardioLabel?: string }>();
   const userExperience = profile?.experience ?? 'Beginner';
 
   for (const we of workout.exercises) {
+    if (cardioExercise(we.exerciseId)) {
+      const latest = [...workouts].sort((a,b) => safeTs(b) - safeTs(a))
+        .flatMap(w => w.exercises).find(e => e.exerciseId === we.exerciseId && e.sets.some(s => s.completed));
+      const done = latest?.sets.filter(s => s.completed) ?? [];
+      for (const s of we.sets) {
+        const prior = done.find(p => p.setIndex === s.setIndex) ?? done[done.length - 1];
+        if (prior) prevValues.set(`${we.exerciseId}:${s.setIndex}`, {
+          weightKg: null, reps: prior.reps, cardioLabel: cardioSummary(prior),
+        });
+      }
+      continue;
+    }
     const isWeighted = exerciseInvolvesWeights(we.exerciseId);
     const remembered = exerciseDefaults?.[we.exerciseId];
 
@@ -719,6 +734,11 @@ export default function ActiveWorkoutScreen() {
       if (prevIncomplete) {
         hapticsLight();
         toast(`Please complete Set ${prevIncomplete.setIndex} first`);
+        return;
+      }
+
+      if (cardioExercise(exerciseId) && !hasCardioData(set)) {
+        router.push(`/workout/${workout.id}/log?exercise=${exerciseId}&set=${setId}` as never);
         return;
       }
 

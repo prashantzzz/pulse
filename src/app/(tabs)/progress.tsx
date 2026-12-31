@@ -6,7 +6,7 @@ import { Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
 import { BottomSheet } from '../../components/misc';
 import { BodyView } from '../../components/progress/body-view';
 import { ConsistencyView } from '../../components/progress/consistency-view';
-import { progressStyles, TF_LABELS } from '../../components/progress/shared';
+import { progressStyles, TF_DAYS, TF_LABELS } from '../../components/progress/shared';
 import { StrengthView, type ProgressTimeframe } from '../../components/progress/strength-view';
 import { RecordsView } from '../../components/progress/records-view';
 import { VolumeView } from '../../components/progress/volume-view';
@@ -18,7 +18,6 @@ import { consumeProgressTab, PROGRESS_VIEWS, toProgressView, type ProgressView }
 import { usePulse } from '../../store/useStore';
 import { colors, layout, spacing, useAccent } from '../../theme';
 
-const TF_WEEKS: Record<ProgressTimeframe, number> = { '7D': 1, '1M': 4, '3M': 12, '6M': 26, '1Y': 52 };
 
 const TIMEFRAME_VIEWS: ProgressView[] = ['Strength', 'Volume', 'Regularity'];
 
@@ -64,7 +63,7 @@ export default function ProgressScreen() {
     <Screen
       scroll
       onSwipeRight={() => router.navigate('/(tabs)/workouts' as never)}
-      onSwipeLeft={() => router.push('/profile' as never)}
+      onSwipeLeft={() => router.navigate('/(tabs)/profile' as never)}
       contentStyle={{ paddingBottom: layout.tabContentBottomPad, paddingTop: layout.screenTopPad }}>
       <MotionReveal observe={false}>
       <Row align="space-between" style={{ marginBottom: spacing.md }}>
@@ -91,7 +90,7 @@ export default function ProgressScreen() {
           <StrengthView
             workouts={workouts}
             exerciseId={effectiveExerciseId}
-            weeks={TF_WEEKS[tf]}
+            weeks={Math.ceil(TF_DAYS[tf] / 7)}
             tf={tf}
             chartW={chartW}
             onExerciseChange={setExerciseId}

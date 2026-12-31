@@ -20,9 +20,6 @@ import { toast } from '../../components/misc';
 import { T } from '../../components/Text';
 import { Button, Icon } from '../../components/ui';
 import { formatAuthError, isValidEmail, resendConfirmationEmail, signInWithEmail, signInWithGoogle } from '../../lib/auth';
-import { syncUserDataFromCloud } from '../../lib/sync';
-import { useAuth } from '../../store/useAuth';
-import { usePulse } from '../../store/useStore';
 import { accentTint, colors, layout, radius, spacing, useAccent } from '../../theme';
 
 export default function LoginScreen() {
@@ -30,16 +27,7 @@ export default function LoginScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { email: emailParam } = useLocalSearchParams<{ email?: string }>();
-  const onboarded = usePulse((s) => s.onboarded);
-  const isInitialized = useAuth((s) => s.isInitialized);
-  const isAuthenticated = useAuth((s) => s.isAuthenticated);
-  const isVerifyingUser = useAuth((s) => s.isVerifyingUser);
 
-  useEffect(() => {
-    if (isInitialized && isAuthenticated && !isVerifyingUser) {
-      router.replace(onboarded ? '/(tabs)/home' : '/onboarding');
-    }
-  }, [isInitialized, isAuthenticated, isVerifyingUser, onboarded, router]);
 
   const [email, setEmail] = useState(() => (typeof emailParam === 'string' ? emailParam : ''));
   const [password, setPassword] = useState('');
@@ -74,6 +62,7 @@ export default function LoginScreen() {
   };
 
   const handleSignIn = async () => {
+    if (loading || googleLoading) return;
     const cleanEmail = email.trim().toLowerCase();
     if (!cleanEmail || !password) {
       setErrorMessage('Please enter both email and password.');
@@ -90,33 +79,13 @@ export default function LoginScreen() {
     setErrorMessage(null);
     setNeedsConfirmation(false);
     setLoading(true);
-    useAuth.setState({ isVerifyingUser: true });
 
     try {
       const data = await signInWithEmail(cleanEmail, password);
       if (data?.user) {
         toast('Signed in successfully');
-        // Quick cloud sync with bounded timeout so slow network doesn't freeze the screen
-        try {
-          await Promise.race([
-            syncUserDataFromCloud(data.user.id),
-            new Promise((resolve) => setTimeout(resolve, 3500)),
-          ]);
-        } catch {
-          // Background sync will continue
-        }
-        const isUserOnboarded = usePulse.getState().onboarded;
-        useAuth.setState({ isVerifyingUser: false });
-        if (isUserOnboarded || onboarded) {
-          router.replace('/(tabs)/home');
-        } else {
-          router.replace('/onboarding');
-        }
-      } else {
-        useAuth.setState({ isVerifyingUser: false });
       }
     } catch (err: unknown) {
-      useAuth.setState({ isVerifyingUser: false });
       const rawMessage = String((err as { message?: string })?.message ?? '').toLowerCase();
       setNeedsConfirmation(
         rawMessage.includes('email not confirmed') || rawMessage.includes('email_not_confirmed'),
@@ -126,9 +95,6 @@ export default function LoginScreen() {
       toast(msg);
     } finally {
       setLoading(false);
-      if (!useAuth.getState().isAuthenticated) {
-        useAuth.setState({ isVerifyingUser: false });
-      }
     }
   };
 
@@ -137,39 +103,19 @@ export default function LoginScreen() {
 
     setErrorMessage(null);
     setGoogleLoading(true);
-    useAuth.setState({ isVerifyingUser: true });
 
     try {
       const result = await signInWithGoogle();
       if (result.cancelled) {
-        useAuth.setState({ isVerifyingUser: false });
         return;
       }
       if (result.session?.user) {
         toast('Signed in with Google');
-        // Quick cloud sync with bounded timeout
-        try {
-          await Promise.race([
-            syncUserDataFromCloud(result.session.user.id),
-            new Promise((resolve) => setTimeout(resolve, 3500)),
-          ]);
-        } catch {
-          // Background sync will continue
-        }
-        const isUserOnboarded = usePulse.getState().onboarded;
-        useAuth.setState({ isVerifyingUser: false });
-        if (isUserOnboarded || onboarded) {
-          router.replace('/(tabs)/home');
-        } else {
-          router.replace('/onboarding');
-        }
       } else {
-        useAuth.setState({ isVerifyingUser: false });
         setErrorMessage('Unable to establish session. Please try again.');
         toast('Unable to establish session');
       }
     } catch (err: unknown) {
-      useAuth.setState({ isVerifyingUser: false });
       const msg = formatAuthError(err);
       setErrorMessage(msg);
       toast(msg);
@@ -178,9 +124,6 @@ export default function LoginScreen() {
       }
     } finally {
       setGoogleLoading(false);
-      if (!useAuth.getState().isAuthenticated) {
-        useAuth.setState({ isVerifyingUser: false });
-      }
     }
   };
 

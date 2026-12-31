@@ -444,7 +444,7 @@ export function Screen({
 
   // Swipe gesture detection (Native + Web)
   // Configured to NEVER hijack touches from nested horizontal scrollviews or vertical scrolls
-  const swipeResponder = useRef(
+  const swipeResponder = React.useMemo(() =>
     PanResponder.create({
       onStartShouldSetPanResponder: () => false,
       onStartShouldSetPanResponderCapture: () => false,
@@ -479,8 +479,7 @@ export function Screen({
           }
         }
       },
-    })
-  ).current;
+    }), [onSwipeLeft, onSwipeRight]);
 
   // Web-specific touch event handlers with DOM tree hierarchy inspection
   const touchStartRef = useRef<{ x: number; y: number; t: number; isHorizontalChild: boolean } | null>(null);
@@ -927,7 +926,7 @@ export function Toggle({
   const padding = 3;
   const travelDistance = trackWidth - thumbSize - padding * 2;
 
-  const anim = useRef(new Animated.Value(value ? 1 : 0)).current;
+  const anim = useAnimatedValue(value ? 1 : 0);
 
   useEffect(() => {
     Animated.spring(anim, {

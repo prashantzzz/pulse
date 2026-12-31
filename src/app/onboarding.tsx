@@ -1,14 +1,16 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
-import { useEffect, useState } from 'react';
-import { Image, Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { Animated, BackHandler, ScrollView, Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { useReducedMotion } from '../motion';
+import { recommendTemplate } from '../lib/recommendations';
 import { AccentPreview } from '../components/accent-preview';
 import { AuthLoadingScreen } from '../components/auth-loading';
 import { T } from '../components/Text';
 import { Button, Chip, Icon, Row } from '../components/ui';
-import { ACCENTS, accentTint, colors, gradients, layout, radius, spacing, useAccent, type AccentKey } from '../theme';
+import { ACCENTS, accentTint, colors, layout, radius, spacing, useAccent, type AccentKey } from '../theme';
 import { useAuth } from '../store/useAuth';
 import { usePulse } from '../store/useStore';
 import { upsertProfile } from '../lib/auth';
@@ -35,9 +37,18 @@ const EXPERIENCE = [
   { label: 'Advanced', desc: '2+ years consistent', icon: 'flash-outline' },
 ] as const;
 
-const FREQUENCY = ['2-3 / week', '3-4 / week', '4-5 / week', '5+ / week'];
-const EQUIPMENT = ['Barbell', 'Dumbbell', 'Machine', 'Cable', 'Bodyweight', 'Band', 'Cardio'];
-const STYLES = ['Push / Pull / Legs', 'Full Body', 'Upper / Lower', 'Cardio + Lifting'];
+const FREQUENCY = ['2 / week', '3 / week', '4 / week', '5 / week', '6 / week'];
+const EQUIPMENT = ['Full gym', 'Barbell', 'Dumbbell', 'Machine', 'Cable', 'Bodyweight', 'Band', 'Cardio', 'Kettlebell', 'Plate'];
+const PREFERENCES = ['Short sessions', 'Strength', 'Glutes', 'Cardio + Lifting'];
+const STEPS = [
+  { title: 'What’s your goal?', subtitle: 'Choose up to two goals for your plan.' },
+  { title: 'Your training week', subtitle: 'How experienced are you?' },
+  { title: 'Where will you train?', subtitle: 'Choose Full gym or select the equipment you can use.' },
+  { title: 'What should we call you?', subtitle: 'Optional profile details' },
+  { title: 'Choose a body model', subtitle: 'For your muscle map' },
+  { title: 'Height & weight', subtitle: 'Add your starting measurements or skip this step.' },
+  { title: 'Pick your accent', subtitle: 'You can change this in Settings.' },
+];
 
 const ACCENT_ORDER = Object.keys(ACCENTS) as AccentKey[];
 
@@ -53,8 +64,9 @@ export default function OnboardingScreen() {
   const accentKey = usePulse((s) => s.accentKey);
   const setAccent = usePulse((s) => s.setAccent);
 
+  const finishing = useRef(false);
   useEffect(() => {
-    if (onboarded && !isVerifyingUser) {
+    if (!finishing.current && onboarded && !isVerifyingUser) {
       router.replace('/(tabs)/home');
     }
   }, [onboarded, isVerifyingUser, router]);
@@ -62,32 +74,37 @@ export default function OnboardingScreen() {
   const [step, setStep] = useState(0);
   const [gender, setGender] = useState<UserProfile['gender'] | null>(null);
   const [unitMode, setUnitMode] = useState<'metric' | 'imperial'>('metric');
-  const [heightCm, setHeightCm] = useState('175');
-  const [weightKg, setWeightKg] = useState('68');
-  const [heightFt, setHeightFt] = useState('5');
-  const [heightIn, setHeightIn] = useState('9');
-  const [weightLbs, setWeightLbs] = useState('150');
+  const [heightCm, setHeightCm] = useState('');
+  const [weightKg, setWeightKg] = useState('');
+  const [heightFt, setHeightFt] = useState('');
+  const [heightIn, setHeightIn] = useState('');
+  const [weightLbs, setWeightLbs] = useState('');
   const [goals, setGoals] = useState<string[]>([]);
   const [experience, setExperience] = useState<UserProfile['experience'] | null>(null);
   const [frequency, setFrequency] = useState<string | null>(null);
   const [equipment, setEquipment] = useState<string[]>([]);
-  const [styles2, setStyles2] = useState<string[]>([]);
+  const [preference, setPreference] = useState('');
   const initialName = user?.user_metadata?.full_name ?? user?.user_metadata?.name ?? user?.user_metadata?.display_name ?? '';
   const [name, setName] = useState(initialName);
 
-  const steps = [
-    { title: 'Welcome to NextRep', subtitle: 'Your personal training companion.', body: "Let's build a stronger you.", cta: 'Get Started' },
-    { title: "What's your gender?", subtitle: 'We match your muscle map to a body like yours', body: '', cta: 'Next' },
-    { title: 'Pick your accent', subtitle: 'The color that powers NextRep', body: '', cta: 'Next' },
-    { title: 'Height & Weight', subtitle: 'Calculate your BMI and set your baseline', body: '', cta: 'Next' },
-    { title: "What's your goal?", subtitle: 'Choose up to 2', body: '', cta: 'Next' },
-    { title: 'How experienced are you?', subtitle: "We'll recommend the right plan for you", body: '', cta: 'Next' },
-    { title: 'How often do you train?', subtitle: 'A typical week for you', body: '', cta: 'Next' },
-    { title: 'What equipment do you have?', subtitle: 'Select all that apply', body: '', cta: 'Next' },
-    { title: 'Favorite training style?', subtitle: 'Select all that apply', body: '', cta: 'Next' },
-    { title: 'What should we call you?', subtitle: 'Almost there', body: '', cta: 'Build My Dashboard' },
-  ];
-  const s = steps[step];
+  const s = STEPS[step];
+  const reduced = useReducedMotion();
+  const [entrance] = useState(() => new Animated.Value(1));
+  useEffect(() => {
+    if (reduced) { entrance.setValue(1); return; }
+    entrance.setValue(0);
+    const animation = Animated.timing(entrance, { toValue: 1, duration: 180, useNativeDriver: true });
+    animation.start();
+    return () => animation.stop();
+  }, [step, entrance, reduced]);
+  useEffect(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (!step || finishing.current) return false;
+      setStep(step - 1);
+      return true;
+    });
+    return () => sub.remove();
+  }, [step]);
 
   if (isVerifyingUser || onboarded) {
     return <AuthLoadingScreen title="Loading profile..." subtitle="Setting up your dashboard" />;
@@ -98,20 +115,14 @@ export default function OnboardingScreen() {
   const heightM = parsedHeightCm / 100;
   const liveBmi = heightM > 0.5 && parsedWeightKg > 20 ? Math.round((parsedWeightKg / (heightM * heightM)) * 10) / 10 : null;
 
-  const canNext = () => {
-    if (step === 0) return true;
-    if (step === 1) return !!gender;
-    if (step === 2) return true;
-    if (step === 3) return parsedHeightCm >= 100 && parsedWeightKg >= 30;
-    if (step === 4) return goals.length > 0;
-    if (step === 5) return !!experience;
-    if (step === 6) return !!frequency;
-    if (step === 7) return equipment.length > 0;
-    if (step === 8) return styles2.length > 0;
-    return name.trim().length > 1;
-  };
+  const canNext = step === 0 ? goals.length > 0 :
+    step === 1 ? !!experience && !!frequency :
+    step === 2 ? equipment.length > 0 :
+    step === 5 ? parsedHeightCm >= 100 && parsedWeightKg >= 30 : true;
 
   const finish = async (profile: UserProfile) => {
+    if (finishing.current) return;
+    finishing.current = true;
     completeOnboarding(profile);
     if (profile.weightKg) {
       addMeasurement({
@@ -128,7 +139,7 @@ export default function OnboardingScreen() {
       upsertProfile(user.id, profile).catch(() => {});
     }
 
-    const pending = await getPendingInvite();
+    const pending = await getPendingInvite().catch(() => null);
     if (pending && user?.id) {
       await addFriendConnection(user.id, pending.fromUserId).catch(() => {});
       if (pending.challengeId) {
@@ -142,33 +153,23 @@ export default function OnboardingScreen() {
 
   const defaultProfile = (): UserProfile => ({
     name: name.trim() || 'Athlete',
-    gender: gender ?? 'male',
+    gender: gender ?? undefined,
     goal: goals.length ? goals : ['Build Muscle'],
     experience: experience ?? 'Beginner',
     frequencyPerWeek: Number.parseInt(frequency ?? '3', 10) || 3,
-    equipment: equipment.length ? equipment : ['Barbell', 'Dumbbell', 'Bodyweight'],
-    style: styles2.length ? styles2 : ['Full Body'],
-    trainingAgeMonths: experience === 'Advanced' ? 26 : experience === 'Intermediate' ? 12 : 3,
+    equipment,
+    style: preference ? [preference] : [],
+    trainingAgeMonths: 0,
     onboarded: true,
-    heightCm: Math.round(parsedHeightCm) || 175,
-    weightKg: Math.round(parsedWeightKg * 10) / 10 || 68,
+    heightCm: parsedHeightCm >= 100 ? Math.round(parsedHeightCm) : undefined,
+    weightKg: parsedWeightKg >= 30 ? Math.round(parsedWeightKg * 10) / 10 : undefined,
     weightUnit: unitMode === 'imperial' ? 'lbs' : 'kg',
   });
 
+  const suggestion = step === 2 ? recommendTemplate(defaultProfile()) : null;
   const next = () => {
-    if (step < steps.length - 1) {
-      setStep(step + 1);
-      return;
-    }
-    finish(defaultProfile());
-  };
-
-  const skipCurrentStep = () => {
-    if (step < steps.length - 1) {
-      setStep(step + 1);
-      return;
-    }
-    finish(defaultProfile());
+    if (step === 2 || step === STEPS.length - 1) void finish(defaultProfile());
+    else setStep(step + 1);
   };
 
   return (
@@ -182,14 +183,18 @@ export default function OnboardingScreen() {
 
       {/* progress */}
       <View style={styles.progressRow}>
-        {steps.map((_, i) => (
-          <View key={i} style={[styles.progressDot, i <= step && { backgroundColor: colors.accent, width: 22 }]} />
+        {STEPS.slice(0, step < 3 ? 3 : 4).map((_, i) => (
+          <View key={i} style={[styles.progressDot, i <= (step < 3 ? step : step - 3) && { backgroundColor: colors.accent, width: 22 }]} />
         ))}
       </View>
 
-      <View style={styles.content}>
+      <ScrollView key={step} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}
+        contentContainerStyle={{ paddingBottom: spacing.lg }}>
+      <Animated.View style={{ opacity: entrance, transform: [{ translateY: entrance.interpolate({
+        inputRange: [0, 1], outputRange: [10, 0],
+      }) }] }}>
         <T variant="label" accent style={{ marginBottom: 10 }}>
-          {step === 0 ? 'NextRep' : `Step ${step} of ${steps.length - 1}`}
+          {step < 3 ? `Step ${step + 1} of 3` : `Optional · ${step - 2} of 4`}
         </T>
         <T variant="h1">{s.title}</T>
         {s.subtitle ? (
@@ -199,7 +204,7 @@ export default function OnboardingScreen() {
         ) : null}
 
         {/* Step bodies */}
-        {step === 1 ? (
+        {step === 4 ? (
           <View style={{ gap: spacing.sm, marginTop: spacing.xl }}>
             {GENDERS.map((g) => (
               <Pressable
@@ -221,20 +226,7 @@ export default function OnboardingScreen() {
           </View>
         ) : null}
 
-        {step === 0 ? (
-          <View style={styles.welcome}>
-            <Image
-              source={require('../../assets/images/logo.png')}
-              style={{ width: 110, height: 110, borderRadius: 28 }}
-              resizeMode="contain"
-            />
-            <T variant="h3" center style={{ marginTop: spacing.xl }}>
-              A coach in your pocket — teach, track, analyze and motivate.
-            </T>
-          </View>
-        ) : null}
-
-        {step === 2 ? (
+        {step === 6 ? (
           <View style={{ marginTop: spacing.xl }}>
             <View style={styles.accentRow}>
               {ACCENT_ORDER.map((k) => {
@@ -265,7 +257,7 @@ export default function OnboardingScreen() {
           </View>
         ) : null}
 
-        {step === 3 ? (
+        {step === 5 ? (
           <View style={{ gap: spacing.md, marginTop: spacing.lg }}>
             {/* Unit selector pill */}
             <View style={styles.unitToggle}>
@@ -401,13 +393,16 @@ export default function OnboardingScreen() {
           </View>
         ) : null}
 
-        {step === 4 ? (
+        {step === 0 ? (
           <View style={styles.grid}>
             {GOALS.map((g) => {
               const sel = goals.includes(g.label);
               return (
                 <Pressable
                   key={g.label}
+                  accessibilityRole="button" accessibilityLabel={g.label}
+                  accessibilityState={{ selected: sel, disabled: !sel && goals.length === 2 }}
+                  disabled={!sel && goals.length === 2}
                   onPress={() =>
                     setGoals((prev) => (sel ? prev.filter((x) => x !== g.label) : prev.length >= 2 ? prev : [...prev, g.label]))
                   }
@@ -427,12 +422,16 @@ export default function OnboardingScreen() {
           </View>
         ) : null}
 
-        {step === 5 ? (
+        {step === 1 ? (
           <View style={{ gap: spacing.sm, marginTop: spacing.xl }}>
             {EXPERIENCE.map((e) => (
               <Pressable
-                key={e.label}
-                onPress={() => setExperience(e.label as UserProfile['experience'])}
+                key={e.label} accessibilityRole="button" accessibilityLabel={e.label}
+                accessibilityState={{ selected: experience === e.label }}
+                onPress={() => {
+                  setExperience(e.label as UserProfile['experience']);
+                  if (e.label !== 'Advanced' && frequency === '6 / week') setFrequency(null);
+                }}
                 style={[styles.optionCard, experience === e.label && { borderColor: colors.accent, backgroundColor: colors.accentSoft }]}>
                 <Icon name={e.icon} size={22} color={experience === e.label ? colors.accent : colors.textDim} />
                 <View style={{ flex: 1 }}>
@@ -447,34 +446,44 @@ export default function OnboardingScreen() {
           </View>
         ) : null}
 
-        {step === 6 ? (
-          <View style={styles.chipWrap}>
-            {FREQUENCY.map((f) => (
+        {step === 1 ? (
+          <View style={{ marginTop: spacing.lg }}>
+            <T variant="bodySemi">Days available each week</T>
+            <View style={styles.chipWrap}>
+            {(experience === 'Advanced' ? FREQUENCY : FREQUENCY.slice(0, 4)).map((f) => (
               <Chip key={f} label={f} selected={frequency === f} onPress={() => setFrequency(f)} style={{ paddingHorizontal: 22, paddingVertical: 14 }} />
             ))}
+            </View>
           </View>
         ) : null}
 
-        {step === 7 || step === 8 ? (
-          <View style={styles.chipWrap}>
-            {(step === 7 ? EQUIPMENT : STYLES).map((e) => {
-              const list = step === 7 ? equipment : styles2;
-              const setList = step === 7 ? setEquipment : setStyles2;
-              const sel = list.includes(e);
-              return (
-                <Chip
-                  key={e}
-                  label={e}
-                  selected={sel}
-                  onPress={() => setList((prev: string[]) => (sel ? prev.filter((x) => x !== e) : [...prev, e]))}
-                  style={{ paddingHorizontal: 18, paddingVertical: 13 }}
-                />
-              );
-            })}
+        {step === 2 && suggestion ? (
+          <View style={{ gap: spacing.md }}>
+            <View style={styles.chipWrap}>
+              {EQUIPMENT.map(item => (
+                <Chip key={item} label={item} selected={equipment.includes(item)}
+                  onPress={() => setEquipment(prev => item === 'Full gym' ? [item] :
+                    prev.includes(item) ? prev.filter(x => x !== item) : [...prev.filter(x => x !== 'Full gym'), item])} />
+              ))}
+            </View>
+            <T variant="bodySemi">Any preference? (optional)</T>
+            <Row gap={8} wrap>
+              {PREFERENCES.map(item => (
+                <Chip key={item} label={item === 'Short sessions' ? 'Up to 30 min' : item}
+                  selected={preference === item} onPress={() => setPreference(preference === item ? '' : item)} />
+              ))}
+            </Row>
+            {equipment.length > 0 && <View style={[styles.metricInputCard, { gap: 6 }]}>
+              <T variant="label" accent>{suggestion.matchNote?.startsWith('No exact') ? 'CLOSEST PLAN' : 'SUGGESTED PLAN'}</T>
+              <T variant="h3">{suggestion.baseTemplate.title}</T>
+              <T variant="small" muted>{suggestion.baseTemplate.daysPerWeek} days/week · {suggestion.baseTemplate.durationLabel}</T>
+              {suggestion.matchNote && <T variant="small">{suggestion.matchNote}</T>}
+              <T variant="small" dim>Review and activate in Workouts → Templates.</T>
+            </View>}
           </View>
         ) : null}
 
-        {step === 9 ? (
+        {step === 3 ? (
           <View style={{ marginTop: spacing.xl }}>
             <View style={styles.inputWrap}>
               <Icon name="person-outline" size={20} color={colors.textMuted} />
@@ -489,15 +498,26 @@ export default function OnboardingScreen() {
             </View>
           </View>
         ) : null}
-      </View>
-
+      </Animated.View>
+      </ScrollView>
       <View style={styles.footer}>
-        <Button label={s.cta} onPress={next} disabled={!canNext()} full size="lg" iconRight="arrow-forward" />
-        <Pressable onPress={skipCurrentStep} hitSlop={10} style={{ marginTop: 14 }}>
-          <T variant="smallMedium" dim center>
-            Skip for now
-          </T>
-        </Pressable>
+        <Button label={step === 2 || step === 6 ? 'Open NextRep' : 'Next'} onPress={next}
+          disabled={!canNext} full size="lg" iconRight="arrow-forward" />
+        {step === 2 && canNext && (
+          <Pressable onPress={() => setStep(3)} hitSlop={8} style={{ marginTop: 14 }}>
+            <T variant="smallMedium" accent center>Personalize profile & units</T>
+          </Pressable>
+        )}
+        {step >= 3 && step < 6 && (
+          <Pressable onPress={() => {
+            if (step === 5) {
+              setHeightCm(''); setHeightFt(''); setHeightIn(''); setWeightKg(''); setWeightLbs('');
+            }
+            setStep(step + 1);
+          }} hitSlop={8} style={{ marginTop: 14 }}>
+            <T variant="smallMedium" dim center>Skip for now</T>
+          </Pressable>
+        )}
       </View>
     </View>
   );
@@ -519,16 +539,6 @@ const styles = StyleSheet.create({
   },
   progressRow: { flexDirection: 'row', gap: 6, marginBottom: spacing.xl, justifyContent: 'center' },
   progressDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.surface3 },
-  content: { flex: 1 },
-  welcome: { alignItems: 'center', marginTop: spacing.xxl },
-  welcomeArt: {
-    width: 120,
-    height: 120,
-    borderRadius: 40,
-    alignItems: 'center',
-    justifyContent: 'center',
-    overflow: 'hidden',
-  },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginTop: spacing.xl },
   goalCard: {
     width: '47%',
@@ -640,5 +650,5 @@ const styles = StyleSheet.create({
     borderRadius: radius.pill,
     borderWidth: 1,
   },
-  footer: { paddingBottom: 40, alignItems: 'center' },
+  footer: { paddingTop: 8, alignItems: 'center' },
 });

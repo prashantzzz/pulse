@@ -1,17 +1,18 @@
+import { useState } from 'react';
 import { Ionicons } from '@expo/vector-icons';
 import { Pressable, View } from 'react-native';
 
-import { LineChart } from '../charts';
+import { BarChart, LineChart } from '../charts';
 import { MotionMetric, T } from '../Text';
 import { MotionReveal } from '../../motion';
-import { Card, Icon, Row, Section } from '../ui';
+import { Card, Chip, Icon, Row, Section } from '../ui';
 import { EXERCISE_MAP } from '../../data/exercises';
-import { bestForExercise, consistencyPct, e1rm, strengthProgression, workoutsInLastDays } from '../../lib/stats';
+import { cardioProgression, workingSet, consistencyPct, e1rm, strengthProgression, workoutsInLastDays } from '../../lib/stats';
 import { toUserVolume, formatUserWeightWithUnit } from '../../lib/units';
 import { usePulse } from '../../store/useStore';
 import { colors, spacing } from '../../theme';
 import type { Workout } from '../../types';
-import { progressStyles, SummaryCard, TimeframeChips, type ProgressTimeframe } from './shared';
+import { PeriodReader, TF_DAYS, progressStyles, SummaryCard, TimeframeChips, type ProgressTimeframe } from './shared';
 
 export type { ProgressTimeframe } from './shared';
 
@@ -40,40 +41,60 @@ export function StrengthView({
 }) {
   const weightUnit = usePulse((s) => s.weightUnit);
   const ex = EXERCISE_MAP[exerciseId];
-  const prog = strengthProgression(workouts, exerciseId, weeks, weightUnit);
-  const best = bestForExercise(workouts, exerciseId);
-  // Exercises logged without weight (e.g. cable machines by pin/plate position)
-  // have no e1rm — the progression falls back to max reps per period, so the
-  // whole card switches to a reps-based readout instead of a blank chart.
-  const repsMode = prog.some((p) => p.unit === 'reps');
-  const bestReps = repsMode
-    ? workouts.reduce((max, w) => {
-        for (const we of w.exercises) {
-          if (we.exerciseId !== exerciseId) continue;
-          for (const s of we.sets) {
-            if (s.completed && s.reps != null) max = Math.max(max, s.reps);
-          }
-        }
-        return max;
-      }, 0)
-    : 0;
+  const range = workoutsInLastDays(workouts, TF_DAYS[tf]);
+  const [metric, setMetric] = useState<'km' | 'seconds' | 'reps'>();
+  if (ex?.movement === 'Cardio') {
+    const buckets = cardioProgression(range, exerciseId, TF_DAYS[tf]);
+    const options = (['km','seconds','reps'] as const).filter(key => buckets.some(b => b[key] > 0));
+    const selected = metric && options.includes(metric) ? metric : options[0];
+    const values = selected ? buckets.map(b => Number(b[selected].toFixed(3))) : [];
+    const total = values.reduce((sum,v) => sum + v, 0);
+    return (
+      <>
+        <Pressable accessibilityRole="button" onPress={onOpenPicker} style={progressStyles.exercisePicker}>
+          <T variant="h3" style={{ flex: 1 }}>{ex.name}</T>
+          <Ionicons name="chevron-down" size={18} color={colors.textDim} />
+        </Pressable>
+        <TimeframeChips tf={tf} onChange={onTimeframeChange} />
+        <Card style={{ padding: spacing.lg, gap: spacing.md }}>
+          <T variant="h3">Cardio totals</T>
+          {selected ? (
+            <>
+              <Row gap={8}>
+                {options.map(key => <Chip key={key} selected={selected === key}
+                  label={key === 'km' ? 'Distance' : key === 'seconds' ? 'Time' : 'Reps'} onPress={() => setMetric(key)} />)}
+              </Row>
+              <T variant="numLg" accent>{selected === 'seconds' ? `${Math.floor(total / 60)}m ${total % 60}s` : `${total.toLocaleString()} ${selected}`}</T>
+              <BarChart data={buckets.map((b,i) => ({ label: b.label, value: values[i] }))} width={chartW} height={140} />
+              <PeriodReader key={exerciseId + tf + selected} values={values} days={TF_DAYS[tf]} unit={selected} />
+            </>
+          ) : <T variant="small" dim>No completed cardio intervals in this period.</T>}
+        </Card>
+      </>
+    );
+  }
+  const prog = strengthProgression(range, exerciseId, weeks, weightUnit);
+  const repsMode = prog.some(p => p.unit === 'reps');
+  const peak = Math.max(0, ...prog.map(p => p.value));
   const validVals = prog.filter((p) => p.value > 0);
-  const lastVal = validVals.slice(-1)[0]?.value ?? 0;
-  const firstVal = validVals[0]?.value ?? 0;
+  // Compare non-overlapping windows to reduce sensitivity to one unusually strong day.
+  const windowSize = Math.min(3, Math.max(1, Math.floor(validVals.length / 2)));
+  const mean = (points: typeof validVals) => points.reduce((sum, p) => sum + p.value, 0) / windowSize;
+  const lastVal = mean(validVals.slice(-windowSize));
+  const firstVal = mean(validVals.slice(0, windowSize));
   const hasStrengthDelta = validVals.length >= 2 && firstVal > 0;
   const deltaPct = hasStrengthDelta ? Math.round(((lastVal - firstVal) / firstVal) * 100) : null;
 
   // Calculate actual volume lifted for this exercise in the selected timeframe
-  const recentExWorkouts = workoutsInLastDays(
-    workouts.filter((w) => w.exercises.some((we) => we.exerciseId === exerciseId)),
-    weeks * 7,
-  );
+  const recentExWorkouts = range.filter(w => w.exercises.some(we => we.exerciseId === exerciseId));
+  let highReps = false;
   let exVolKg = 0;
   for (const w of recentExWorkouts) {
     for (const we of w.exercises) {
       if (we.exerciseId !== exerciseId) continue;
       for (const s of we.sets) {
-        if (s.completed && s.weightKg != null && s.reps != null) {
+        if (workingSet(s) && s.weightKg != null && s.reps != null) {
+          if (s.reps > 12) highReps = true;
           exVolKg += s.weightKg * s.reps;
         }
       }
@@ -90,10 +111,10 @@ export function StrengthView({
   // strongest set (by estimated 1RM) per lift, ranked — so no exercise shows
   // the same set repeated four times, and the list stays diverse.
   const bestByExercise = new Map<string, { weightKg: number; reps: number; date: string }>();
-  for (const w of workouts) {
+  for (const w of range) {
     for (const we of w.exercises) {
       for (const s of we.sets) {
-        if (!s.completed || s.weightKg == null || s.reps == null) continue;
+        if (EXERCISE_MAP[we.exerciseId]?.movement === 'Cardio' || !workingSet(s) || s.weightKg == null || s.weightKg <= 0 || s.reps == null) continue;
         const cur = bestByExercise.get(we.exerciseId);
         const rm = e1rm(s.weightKg, s.reps);
         if (!cur || rm > e1rm(cur.weightKg, cur.reps)) {
@@ -111,7 +132,7 @@ export function StrengthView({
     <>
       <Row gap={spacing.sm}>
         <SummaryCard
-          label="Strength"
+          label="Trend"
           value={
             deltaPct != null
               ? `${deltaPct >= 0 ? '+' : ''}${deltaPct}%`
@@ -124,7 +145,7 @@ export function StrengthView({
           flex1
         />
         <SummaryCard label="Volume" value={exVolFormatted} accent={exVolKg > 0} icon="layers" flex1 />
-        <SummaryCard label="Regularity" value={consistencyScore != null ? `${consistencyScore}%` : '—'} icon="checkmark-done" flex1 />
+        <SummaryCard label="28d activity" value={consistencyScore != null ? `${consistencyScore}%` : '—'} icon="checkmark-done" flex1 />
       </Row>
 
       <MotionReveal variant="fade" delay={60} observe={false}>
@@ -148,7 +169,7 @@ export function StrengthView({
               {repsMode ? 'Best reps' : 'Estimated 1RM'}
             </T>
             <T variant="numLg" accent style={{ marginTop: 4 }}>
-              {repsMode ? (bestReps > 0 ? `${bestReps} reps` : '—') : best ? formatUserWeightWithUnit(best.maxE1rm.e1rm, weightUnit) : '—'}
+              {peak ? `${peak} ${repsMode ? 'reps' : weightUnit}` : '—'}
             </T>
           </View>
           {deltaPct != null && deltaPct !== 0 ? (
@@ -162,11 +183,17 @@ export function StrengthView({
           ) : null}
         </Row>
         <View style={{ marginTop: spacing.md }}>
+          <T variant="small" dim>
+            {validVals.length ? `Best per ${weeks === 1 ? 'day' : 'week'} · ${validVals.length} active periods. Gaps connect logged results.` : 'No working sets with reps in this period.'}
+          </T>
+          {hasStrengthDelta && <T variant="small" dim>Trend compares the first and last {windowSize} active {windowSize === 1 ? 'period' : 'periods'}.</T>}
+          {!repsMode && highReps && <T variant="small" dim>Includes sets over 12 reps. Treat the estimate as approximate.</T>}
           <LineChart data={prog.map((p) => p.value)} labels={prog.map((p) => p.label)} width={chartW} height={140} />
+          <PeriodReader key={exerciseId + tf} values={prog.map(p => p.value)} days={TF_DAYS[tf]} unit={repsMode ? 'reps' : weightUnit} />
         </View>
         {repsMode ? (
           <T variant="micro" muted style={{ marginTop: spacing.sm, fontSize: 11 }}>
-            Weight wasn&apos;t logged for this exercise — showing max reps per week.
+            Showing the best rep count in each period without added weight.
           </T>
         ) : null}
       </Card>

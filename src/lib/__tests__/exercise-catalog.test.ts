@@ -301,10 +301,10 @@ describe('Exercise Swap Recommendations & Running Workout Context', () => {
 
 describe('Workout Program Templates Library', () => {
   it('should include all 9 evidence-based program combinations', () => {
-    expect(PROGRAM_TEMPLATES).toHaveLength(9);
+    expect(PROGRAM_TEMPLATES).toHaveLength(19);
 
     const ids = PROGRAM_TEMPLATES.map((t) => t.id);
-    expect(ids).toEqual([
+    expect(ids.slice(0, 9)).toEqual([
       'beginner-3day',
       'beginner-4day',
       'beginner-5day',
@@ -329,7 +329,7 @@ describe('Workout Program Templates Library', () => {
         expect(day.exercises.length).toBeGreaterThanOrEqual(1);
         expect(day.exercises.length).toBeLessThanOrEqual(5);
         // All 9 designed templates have exactly 5 exercises
-        expect(day.exercises.length).toBe(5);
+        if (PROGRAM_TEMPLATES.indexOf(template) < 9) expect(day.exercises.length).toBe(5);
       }
     }
   });
@@ -340,9 +340,9 @@ describe('Workout Program Templates Library', () => {
     expect(recommended.map((t) => t.id)).toEqual(['beginner-3day', 'intermediate-4day', 'advanced-5day']);
   });
 
-  it('should verify that all exercises in all 9 templates resolve in EXERCISE_MAP', () => {
+  it('should verify that all exercises in all templates resolve in EXERCISE_MAP', () => {
     for (const template of PROGRAM_TEMPLATES) {
-      expect(template.days.length).toBeGreaterThanOrEqual(3);
+      expect(template.days.length).toBeGreaterThanOrEqual(2);
       for (const day of template.days) {
         expect(day.exercises.length).toBeGreaterThan(0);
         for (const spec of day.exercises) {

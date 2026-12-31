@@ -21,6 +21,7 @@ jest.mock('../../lib/notifications', () => ({
   dismissActiveWorkoutNotification: jest.fn(),
 }));
 
+let mockExercise = 'squat';
 const mockBack = jest.fn();
 const mockReplace = jest.fn();
 const mockPush = jest.fn();
@@ -33,7 +34,7 @@ jest.mock('expo-router', () => ({
     push: mockPush,
     canGoBack: mockCanGoBack,
   }),
-  useLocalSearchParams: () => ({ id: 'w-running-1', exercise: 'squat', set: 's-1' }),
+  useLocalSearchParams: () => ({ id: 'w-running-1', exercise: mockExercise, set: 's-1' }),
 }));
 
 import LogSetScreen from '../../app/workout/[id]/log';
@@ -63,6 +64,7 @@ function findButton(root: renderer.ReactTestRenderer, label: string) {
 
 describe('Set logger — Save navigation', () => {
   beforeEach(() => {
+    mockExercise = 'squat';
     jest.clearAllMocks();
     mockCanGoBack.mockReturnValue(true);
     jest.useFakeTimers();
@@ -99,6 +101,31 @@ describe('Set logger — Save navigation', () => {
     });
     jest.useRealTimers();
     jest.restoreAllMocks();
+  });
+
+  it('saves real cardio fields without completing the interval or changing strength defaults', () => {
+    mockExercise = 'cycling';
+    const w = usePulse.getState().activeWorkout!;
+    usePulse.setState({ activeWorkout: { ...w, exercises: [{
+      ...w.exercises[0], exerciseId: mockExercise, sets: [{
+        ...w.exercises[0].sets[0], setType: 'cardio', weightKg: null, reps: null,
+      }],
+    }] } });
+    let root!: renderer.ReactTestRenderer;
+    act(() => { root = renderer.create(React.createElement(LogSetScreen)); });
+    const fill = (label: string, value: string) => {
+      act(() => { root.root.findByProps({ accessibilityLabel: label }).props.onChangeText(value); });
+    };
+    fill('Minutes', '22');
+    fill('Seconds (0–59)', '10');
+    fill('Distance (km)', '8.2');
+    act(() => { findButton(root, 'Save')!.props.onPress(); });
+    expect(usePulse.getState().activeWorkout!.exercises[0].sets[0]).toMatchObject({
+      weightKg: null, reps: null, distanceKm: 8.2, durationSec: 1330, completed: false,
+    });
+    expect(usePulse.getState().exerciseDefaults).toEqual({});
+    expect(mockBack).toHaveBeenCalledTimes(1);
+    act(() => root.unmount());
   });
 
   it('no longer renders a Complete Set action — only Save remains', () => {

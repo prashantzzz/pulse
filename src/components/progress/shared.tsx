@@ -1,9 +1,11 @@
 import { Ionicons } from '@expo/vector-icons';
-import { StyleSheet, View } from 'react-native';
+import { useState } from 'react';
+import { Pressable, StyleSheet, View } from 'react-native';
 
 import { MotionMetric, T } from '../Text';
 import { Chip, Row } from '../ui';
 import { MotionReveal } from '../../motion';
+import { shiftDay } from '../../lib/stats';
 import { colors, radius, spacing } from '../../theme';
 
 // ---------------------------------------------------------------------------
@@ -14,12 +16,16 @@ import { colors, radius, spacing } from '../../theme';
 export const TIMEFRAMES = ['7D', '1M', '3M', '6M', '1Y'] as const;
 export type ProgressTimeframe = (typeof TIMEFRAMES)[number];
 
+export const TF_DAYS: Record<ProgressTimeframe, number> = {
+  '7D': 7, '1M': 30, '3M': 90, '6M': 180, '1Y': 365,
+};
+
 export const TF_LABELS: Record<ProgressTimeframe, string> = {
-  '7D': 'This Week',
-  '1M': 'This Month',
-  '3M': 'Last 3 Months',
-  '6M': 'Last 6 Months',
-  '1Y': 'This Year',
+  '7D': 'Last 7 days',
+  '1M': 'Last 30 days',
+  '3M': 'Last 90 days',
+  '6M': 'Last 180 days',
+  '1Y': 'Last 365 days',
 };
 
 /** Chip row used by every Progress tab with a date range. */
@@ -155,3 +161,37 @@ export const progressStyles = StyleSheet.create({
     borderRadius: radius.md,
   },
 });
+
+
+/** Inspect exact values, including rest periods, without relying on tiny chart labels. */
+export function PeriodReader({ values, unit, days }: { values: number[]; unit: string; days: number }) {
+  const [offset, setOffset] = useState(0);
+  const stride = days === 7 ? 1 : 7;
+  const today = new Date();
+  const format = (age: number) => shiftDay(today, -age).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  const end = stride * offset;
+  const start = Math.min(days - 1, end + stride - 1);
+  const label = start === end ? format(end) : `${format(start)} – ${format(end)}`;
+  const value = values[values.length - 1 - offset];
+  const arrow = (older: boolean) => {
+    const disabled = older ? offset >= values.length - 1 : offset === 0;
+    return (
+      <Pressable accessibilityRole="button" disabled={disabled} accessibilityState={{ disabled }}
+        accessibilityLabel={older ? 'Previous period' : 'Next period'}
+        onPress={() => setOffset(offset + (older ? 1 : -1))}
+        style={{ padding: 11, opacity: disabled ? 0.25 : 1 }}>
+        <Ionicons name={older ? 'chevron-back' : 'chevron-forward'} size={20} color={colors.accent} />
+      </Pressable>
+    );
+  };
+  return (
+    <Row align="space-between" style={{ backgroundColor: colors.accentSoft, borderRadius: radius.md, marginTop: spacing.sm }}>
+      {arrow(true)}
+      <View accessible accessibilityLiveRegion="polite" style={{ alignItems: 'center', flex: 1 }}>
+        <T variant="micro" dim>{label}</T>
+        <T variant="bodySemi">{value > 0 ? `${value.toLocaleString()} ${unit}` : 'No recorded value'}</T>
+      </View>
+      {arrow(false)}
+    </Row>
+  );
+}

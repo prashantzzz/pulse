@@ -28,7 +28,7 @@ import type {
 } from '../types';
 
 export const CSV_HEADER =
-  'title,start_time,end_time,description,exercise_title,superset_id,exercise_notes,set_index,set_type,weight_kg,reps,distance_km,duration_seconds,rpe';
+  'title,start_time,end_time,description,exercise_title,superset_id,exercise_notes,set_index,set_type,weight_kg,reps,distance_km,duration_seconds,rpe,completed';
 
 // ---------------------------------------------------------------------------
 // CSV primitives
@@ -325,6 +325,7 @@ export function workoutsToCsv(workouts: Workout[]): string {
             csvEscape(s.distanceKm),
             csvEscape(s.durationSec),
             csvEscape(s.rpe),
+            s.completed ? '1' : '0',
           ].join(','),
         );
       }
@@ -531,7 +532,10 @@ export function parseWorkoutsCsv(text: string, options?: { maxBytes?: number }):
       setIndex += 1;
     }
     const exists = we.sets.some((s) => s.setIndex === setIndex);
-    const completed = weight !== null || reps !== null || distance !== null || duration !== null;
+    // Older exports have no completion flag. Preserve their original inference.
+    const flag = (get(row, ['completed']) ?? '').trim().toLowerCase();
+    const completed = flag === '0' || flag === 'false' ? false
+      : flag === '1' || flag === 'true' || weight !== null || reps !== null || distance !== null || duration !== null;
     const set: ExerciseSet = {
       id: genId('s'),
       setIndex: exists ? we.sets.length + 1 : setIndex,

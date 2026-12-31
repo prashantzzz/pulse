@@ -102,7 +102,16 @@ npx supabase db push   # apply pending migrations to the remote project
 ## Android Builds
 
 ```bash
-eas build --platform android --profile preview
-eas build --platform android --profile production
-npx expo run:android   # local debug build
+npm run check:android  # local production JavaScript and asset export
+npm run build:apk      # EAS internal preview APK
+npm run build:play     # EAS production AAB for Google Play
 ```
+
+Both builds use the shared Expo source and package `com.nextrep.fitnesstracker`.
+The generated local `android/` directory is ignored and can contain stale package IDs
+or debug signing. Use the production EAS profile for Play releases.
+
+Before rollout, verify the package, upload key, version code, and production environment
+in EAS and Play Console. Test an upgrade through the Play internal track with saved plans,
+then test a fresh account, sign-in, the onboarding suggestion, workout logging, and
+native motion with Android animation settings enabled and disabled.

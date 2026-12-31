@@ -427,7 +427,7 @@ export function TodayWorkoutCard({
                           {ex?.name ?? pe.exerciseId}
                         </T>
                         <T variant="micro" muted style={{ flexShrink: 0 }}>
-                          {pe.sets} sets · {pe.targetReps} reps
+                          {pe.sets} sets · {pe.targetReps}{pe.targetReps?.endsWith(' min') ? '' : ' reps'}
                         </T>
                       </View>
                     );

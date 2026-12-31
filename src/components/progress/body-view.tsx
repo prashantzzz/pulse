@@ -1,3 +1,4 @@
+import { recoveryLoad } from '../../lib/coaching';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
@@ -7,17 +8,16 @@ import type { Slug } from 'react-native-body-highlighter';
 import { MuscleLegend, MuscleMap } from '../muscle-map';
 import { MotionMetric, T } from '../Text';
 import { useEntranceActive, useRisingValue } from '../../motion';
-import { Button, Card, Row, Screen, Section } from '../ui';
+import { Card, Chip, Row, Section } from '../ui';
 import { resolveExercise } from '../../data/exercises';
 import { anatomyLabel } from '../../lib/anatomy';
-import { getTrainingEfficiency, GROUP_TO_SLUGS, volumeByMuscle, volumeBySlug } from '../../lib/stats';
+import { safeTs, workingSet, workoutsInLastDays, workoutDayAge, getTrainingEfficiency, GROUP_TO_SLUGS, volumeByMuscle, volumeBySlug } from '../../lib/stats';
 import { toUserVolume, formatUserWeightWithUnit } from '../../lib/units';
 import { usePulse } from '../../store/useStore';
 import { colors, radius, spacing } from '../../theme';
 import type { BodyMeasurement, MuscleGroup, MuscleSlug, UserProfile, Workout } from '../../types';
 import { progressStyles } from './shared';
 
-const ALL_MUSCLES: MuscleGroup[] = ['Chest', 'Back', 'Quads', 'Hamstrings', 'Shoulders', 'Biceps', 'Triceps', 'Core', 'Calves', 'Glutes', 'Forearms'];
 
 function formatRecency(d?: Date): string {
   if (!d) return 'Not logged yet';
@@ -48,37 +48,25 @@ export function BodyView({
   const [selMuscle, setSelMuscle] = useState<MuscleGroup | null>(null);
   const [selSlug, setSelSlug] = useState<Slug | null>(null);
 
-  // Calculate training journey span from Day 1 to Today
-  const sortedWorkoutsAsc = [...workouts].sort(
-    (a, b) => new Date(a.startTime).getTime() - new Date(b.startTime).getTime(),
-  );
-  const firstWorkoutTime =
-    sortedWorkoutsAsc.length > 0
-      ? new Date(sortedWorkoutsAsc[0].startTime).getTime()
-      : Date.now();
-
-  const daysSinceStart = Math.max(
-    1,
-    Math.ceil((Date.now() - firstWorkoutTime) / 86400000),
-  );
-  const weeksSinceStart = Math.max(1, daysSinceStart / 7);
-
-  // Cumulative all-time volume and sets across entire history
-  const volByMuscle = volumeByMuscle(workouts);
-  const volBySlug = volumeBySlug(workouts);
+  const [period, setPeriod] = useState(28);
+  const range = period ? workoutsInLastDays(workouts, period) : workouts;
+  const days = period || range.reduce((n,w) => Math.max(n, workoutDayAge(w) + 1), 1);
+  const weeksSinceStart = Math.max(1, days / 7);
+  const volByMuscle = volumeByMuscle(range);
+  const volBySlug = volumeBySlug(range);
 
   // Calculate last trained date for each slug and muscle group
   const lastTrainedSlugMap = new Map<string, Date>();
   const lastTrainedMuscleMap = new Map<string, Date>();
 
   const sortedWorkoutsDesc = [...workouts].sort(
-    (a, b) => new Date(b.endTime).getTime() - new Date(a.endTime).getTime(),
+    (a, b) => safeTs(b) - safeTs(a),
   );
 
   for (const w of sortedWorkoutsDesc) {
-    const wDate = new Date(w.endTime);
+    const wDate = new Date(safeTs(w));
     for (const we of w.exercises) {
-      if (!we.sets.some((s) => s.completed)) continue;
+      if (!we.sets.some(workingSet)) continue;
       const ex = resolveExercise(we.exerciseId);
       if (!ex) continue;
 
@@ -95,7 +83,9 @@ export function BodyView({
         ex.targetSlugs && ex.targetSlugs.length > 0
           ? ex.targetSlugs
           : (GROUP_TO_SLUGS[ex.muscleGroup] || []);
-      for (const slug of targets) {
+      const secondary = ex.secondarySlugs?.length ? ex.secondarySlugs :
+        ex.secondaryMuscles.flatMap(m => GROUP_TO_SLUGS[m] ?? []);
+      for (const slug of [...targets, ...secondary]) {
         if (!lastTrainedSlugMap.has(slug)) {
           lastTrainedSlugMap.set(slug, wDate);
         }
@@ -105,6 +95,10 @@ export function BodyView({
 
   // Intensity heatmap calculation based on average weekly volume rate across the journey
   const intensity: Record<string, number> = {};
+  // Prevent a broader muscle group from lighting untouched subregions.
+  for (const slugs of Object.values(GROUP_TO_SLUGS)) {
+    for (const slug of slugs) intensity[slug] = 0;
+  }
   for (const v of volByMuscle) {
     const weeklySets = v.sets / weeksSinceStart;
     intensity[v.muscle] = weeklySets < 3 ? 0.25 : weeklySets < 6 ? 0.5 : 1;
@@ -113,16 +107,12 @@ export function BodyView({
     const weeklySets = s.sets / weeksSinceStart;
     intensity[s.slug] = weeklySets < 3 ? 0.25 : weeklySets < 6 ? 0.5 : 1;
   }
-  for (const m of ALL_MUSCLES) {
-    if (workouts.length > 0 && intensity[m] == null) intensity[m] = 0.25; // never logged → undertrained baseline (only if user has workouts)
-  }
-
   // Slug-level specific metrics with group-level fallback
   const slugDetail = selSlug ? volBySlug.find((v) => v.slug === (selSlug as MuscleSlug)) : null;
   const muscleDetail = selMuscle ? volByMuscle.find((v) => v.muscle === selMuscle) : null;
 
-  const activeSets = selSlug && slugDetail ? slugDetail.sets : (muscleDetail?.sets ?? 0);
-  const activeVolume = selSlug && slugDetail ? slugDetail.volume : (muscleDetail?.volume ?? 0);
+  const activeSets = selSlug ? (slugDetail?.sets ?? 0) : (muscleDetail?.sets ?? 0);
+  const activeVolume = selSlug ? (slugDetail?.volume ?? 0) : (muscleDetail?.volume ?? 0);
   const avgWeeklySets = activeSets / weeksSinceStart;
 
   const efficiency = getTrainingEfficiency(avgWeeklySets);
@@ -134,6 +124,7 @@ export function BodyView({
     : selMuscle
     ? lastTrainedMuscleMap.get(selMuscle)
     : undefined;
+  const load = selMuscle ? recoveryLoad(workouts, new Date().getTime()).get(selMuscle) : undefined;
   const recencyText = formatRecency(lastTrainedDate);
 
   const displayTitle = selSlug ? anatomyLabel(String(selSlug)) : selMuscle;
@@ -156,7 +147,7 @@ export function BodyView({
           <View>
             <T variant="h3">Muscle Heatmap</T>
             <T variant="small" dim style={{ fontSize: 12, marginTop: 2 }}>
-              All-time training breakdown
+              Weekly set credits
             </T>
           </View>
           <View style={[progressStyles.periodBadge, { backgroundColor: colors.accentSoft }]}>
@@ -164,6 +155,14 @@ export function BodyView({
           </View>
         </Row>
         <View style={{ marginTop: spacing.md }}>
+          <Row gap={8}>
+            {[7, 28, 0].map(n => (
+              <Chip key={n} label={n ? `${n} days` : 'All time'} selected={period === n} onPress={() => setPeriod(n)} />
+            ))}
+          </Row>
+          <T variant="small" dim style={{ marginTop: spacing.sm }}>
+            Primary sets count once, supporting sets count half. Tap a muscle for details.
+          </T>
           <MuscleMap
             intensity={intensity}
             selected={selMuscle}
@@ -188,7 +187,7 @@ export function BodyView({
             <T variant="h3">{displayTitle}</T>
             <View style={[progressStyles.deltaBadge, { backgroundColor: efficiencyBg, borderRadius: radius.pill }]}>
               <T variant="micro" style={{ color: efficiencyColor, fontWeight: '700' }}>
-                {efficiency.status}
+                {activeSets === 0 ? 'No sets' : efficiency.level === 3 ? 'Higher volume' : efficiency.level === 2 ? 'Moderate volume' : 'Lower volume'}
               </T>
             </View>
           </Row>
@@ -197,7 +196,7 @@ export function BodyView({
             <View style={{ alignItems: 'center', gap: 2 }}>
               <T variant="numSm">{activeSets}</T>
               <T variant="micro" muted>
-                Total sets
+                Set credits
               </T>
             </View>
             <View style={{ alignItems: 'center', gap: 2 }}>
@@ -205,7 +204,7 @@ export function BodyView({
                 {Math.round(toUserVolume(activeVolume, weightUnit)).toLocaleString()}
               </T>
               <T variant="micro" muted>
-                All-time volume {weightUnit}
+                Load ({weightUnit})
               </T>
             </View>
             <View style={{ alignItems: 'center', gap: 2 }}>
@@ -217,6 +216,15 @@ export function BodyView({
               </T>
             </View>
           </Row>
+
+          <View style={{ gap: 4, marginTop: spacing.md }}>
+            <T variant="smallMedium">{selMuscle} · {load ? load.pressure >= 4 ? 'High recent load' : load.pressure >= 1 ? 'Moderate recent load' : 'Light recent load' : 'No work in 7 days'}</T>
+            {load && (
+              <T variant="small" dim>
+                {load.credits} credits over 7 days.{load.usualWeekly ? ` Prior 4 weeks averaged ${load.usualWeekly.toFixed(1)} per week.` : ''} Estimate uses time, workload and {load.effortKnown ? 'logged effort where available' : 'assumed moderate effort'}. Check how you feel before training.
+              </T>
+            )}
+          </View>
 
           {/* Last trained info */}
           <View style={styles.recencyRow}>

@@ -16,18 +16,13 @@ import { toast } from '../../components/misc';
 import { T } from '../../components/Text';
 import { Button, Icon } from '../../components/ui';
 import { formatAuthError, sendPasswordResetEmail } from '../../lib/auth';
-import { useAuth } from '../../store/useAuth';
-import { usePulse } from '../../store/useStore';
 import { accentTint, colors, gradients, layout, radius, spacing, useAccent } from '../../theme';
 
 export default function ForgotPasswordScreen() {
   useAccent();
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const onboarded = usePulse((s) => s.onboarded);
-  const isInitialized = useAuth((s) => s.isInitialized);
-  const isAuthenticated = useAuth((s) => s.isAuthenticated);
-  const isVerifyingUser = useAuth((s) => s.isVerifyingUser);
+
 
   useEffect(() => {
     const onBackPress = () => {
@@ -41,12 +36,6 @@ export default function ForgotPasswordScreen() {
     const sub = BackHandler.addEventListener('hardwareBackPress', onBackPress);
     return () => sub.remove();
   }, [router]);
-
-  useEffect(() => {
-    if (isInitialized && isAuthenticated && !isVerifyingUser) {
-      router.replace(onboarded ? '/(tabs)/home' : '/onboarding');
-    }
-  }, [isInitialized, isAuthenticated, isVerifyingUser, onboarded, router]);
 
   const [email, setEmail] = useState('');
   const [loading, setLoading] = useState(false);

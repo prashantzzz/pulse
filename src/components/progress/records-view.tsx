@@ -160,7 +160,7 @@ export function RecordsView({ workouts }: { workouts: Workout[] }) {
                   {ex?.name ?? r.exerciseId}
                 </T>
                 <T variant="micro" dim numberOfLines={1}>
-                  {formatUserWeightWithUnit(r.weightKg, weightUnit)} × {r.reps}
+                  {r.weightKg ? `${formatUserWeightWithUnit(r.weightKg, weightUnit)} × ${r.reps}` : 'Bodyweight'}
                   {r.date
                     ? ` · ${new Date(r.date).toLocaleDateString('en-US', {
                         day: 'numeric',
@@ -172,10 +172,10 @@ export function RecordsView({ workouts }: { workouts: Workout[] }) {
 
               <View style={{ alignItems: 'flex-end', gap: 2 }}>
                 <T variant="numSm" accent numberOfLines={1}>
-                  {formatUserWeightWithUnit(r.e1rmKg, weightUnit)}
+                  {r.weightKg ? formatUserWeightWithUnit(r.e1rmKg, weightUnit) : r.reps}
                 </T>
                 <T variant="micro" muted style={{ fontSize: 9 }}>
-                  est. 1RM
+                  {r.weightKg ? 'est. 1RM' : 'best reps'}
                 </T>
               </View>
               <Ionicons name="chevron-forward" size={15} color={colors.textMuted} />

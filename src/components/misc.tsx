@@ -196,7 +196,8 @@ export function Stepper({
   size?: 'md' | 'lg';
 }) {
   const bump = (dir: 1 | -1) => {
-    const next = Math.min(max, Math.max(min, Math.round((value + dir * step) * 10) / 10));
+    const scale = decimals >= 2 ? 100 : 10;
+    const next = Math.min(max, Math.max(min, Math.round((value + dir * step) * scale) / scale));
     onChange(next);
   };
   const btnSize = size === 'lg' ? 52 : 42;

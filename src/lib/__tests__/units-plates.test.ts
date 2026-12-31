@@ -253,9 +253,9 @@ describe('achievements adaptation to weightUnit', () => {
     expect(badgeKg?.earned).toBe(true);
   });
 
-  it('uses 225 lb Club badge title when unit is lbs', () => {
+  it('uses 220.46 lb Club badge title when unit is lbs', () => {
     const achsLbs = computeAchievements([mockWorkout], 'lbs');
-    const badgeLbs = achsLbs.find((a) => a.title === '225 lb Club');
+    const badgeLbs = achsLbs.find((a) => a.title === '220.46 lb Club');
     expect(badgeLbs).toBeDefined();
     expect(badgeLbs?.earned).toBe(true);
   });

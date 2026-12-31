@@ -1,3 +1,4 @@
+import { SPECIALTY_TEMPLATES } from './specialty-templates';
 import { genUuid } from '../lib/uuid';
 import type { Difficulty, MuscleGroup, WorkoutPlan } from '../types';
 import { EXERCISE_MAP } from './exercises';
@@ -15,11 +16,16 @@ export interface TemplateDay {
   }[];
 }
 
+export const TEMPLATE_FOCUS = ['Balanced', 'Short sessions', 'Strength', 'Muscle', 'Glutes', 'Body control', 'Conditioning'] as const;
+export const TEMPLATE_GEAR = ['Mixed gym', 'Machines', 'Dumbbells', 'Bodyweight', 'Barbell'] as const;
+export const TEMPLATE_DAYS = [2, 3, 4, 5, 6] as const;
+
 export interface ProgramTemplate {
   id: string;
   title: string;
   experience: Difficulty;
-  daysPerWeek: 3 | 4 | 5;
+  daysPerWeek: typeof TEMPLATE_DAYS[number];
+  focus: typeof TEMPLATE_FOCUS[number];
   description: string;
   durationLabel: string;
   isRecommended?: boolean;
@@ -56,9 +62,29 @@ export const SCIENTIFIC_CITATIONS: ScientificCitation[] = [
     id: 'freq-hypertrophy',
     title: 'Training Frequency & Hypertrophy Meta-Analysis',
     summary:
-      'Systematic review demonstrating that distributing adequate weekly volume across multiple sessions per week optimizes recovery and makes high workloads manageable without excessive fatigue.',
+      'When weekly volume was matched, training frequency made little difference to muscle growth. Choose a split you can sustain.',
     url: 'https://pubmed.ncbi.nlm.nih.gov/30558493/',
     sourceName: 'PubMed 30558493',
+  },
+  {
+    id: 'time', title: 'Time-efficient training',
+    summary: 'The Express routine prioritizes a leg movement, push and pull to cover more muscle groups in less time.',
+    url: 'https://pubmed.ncbi.nlm.nih.gov/34125411/', sourceName: 'PubMed 34125411',
+  },
+  {
+    id: 'equipment', title: 'Machines and free weights',
+    summary: 'Both can support muscle growth. Strength gains depend partly on which movements you practise.',
+    url: 'https://pubmed.ncbi.nlm.nih.gov/37582807/', sourceName: 'PubMed 37582807',
+  },
+  {
+    id: 'glutes', title: 'Glute training review',
+    summary: 'The glute program combines hip thrusts with squats and other hip extension movements.',
+    url: 'https://pubmed.ncbi.nlm.nih.gov/40276368/', sourceName: 'PubMed 40276368',
+  },
+  {
+    id: 'hybrid', title: 'Combining endurance and lifting',
+    summary: 'Lift & Ride schedules cycling separately so each session has a clear priority.',
+    url: 'https://pubmed.ncbi.nlm.nih.gov/34757594/', sourceName: 'PubMed 34757594',
   },
 ];
 
@@ -69,11 +95,11 @@ export const SCIENTIFIC_PRINCIPLES = [
   },
   {
     title: 'Proximity to Failure (RIR)',
-    desc: 'Training with 1–3 Reps in Reserve (RIR) yields equal muscle growth to complete muscular failure while significantly reducing joint strain and recovery time.',
+    desc: 'Finishing every set at failure is unnecessary. As a starting point, finish most sets when you could still do one to three controlled reps.',
   },
   {
     title: 'Optimal Frequency & Recovery',
-    desc: 'Each muscle group is hit 2–3 times weekly across balanced multi-day splits for continuous stimulus and sustainable recovery.',
+    desc: 'Spread full-body workouts over nonconsecutive days when possible. On five-day splits, take a rest day between heavy pulls and leg work.',
   },
 ];
 
@@ -86,10 +112,11 @@ export const PROGRAM_TEMPLATES: ProgramTemplate[] = [
     title: 'Full Body A/B/C',
     experience: 'Beginner',
     daysPerWeek: 3,
+    focus: 'Balanced',
     isRecommended: true,
     scientificBadge: 'Best for Beginners',
     description:
-      'The highest value starting routine. Trains nearly the entire body across 3 focused sessions with ~12 working sets per workout, maximizing frequency and technique without junk volume.',
+      'Three full-body sessions with 13 working sets each. Practise squats, presses and pulls with a rest day between sessions.',
     durationLabel: '~45–55 min',
     days: [
       {
@@ -145,6 +172,7 @@ export const PROGRAM_TEMPLATES: ProgramTemplate[] = [
     title: 'Upper / Lower',
     experience: 'Beginner',
     daysPerWeek: 4,
+    focus: 'Balanced',
     description:
       'A clean, highly structured 4-day split with 10–12 working sets per session. Balances compound lifts and recovery with dedicated upper and lower body days.',
     durationLabel: '~45–55 min',
@@ -216,8 +244,9 @@ export const PROGRAM_TEMPLATES: ProgramTemplate[] = [
     title: 'Upper / Lower + Full Body',
     experience: 'Beginner',
     daysPerWeek: 5,
+    focus: 'Muscle',
     description:
-      'Distributes weekly volume across 5 short, highly manageable workouts (8–12 sets) without overloading single-session recovery.',
+      'Five sessions of 10–12 sets. Take a day off before and after the full-body session. Choose fewer days if still building a routine.',
     durationLabel: '~40–50 min',
     days: [
       {
@@ -301,6 +330,7 @@ export const PROGRAM_TEMPLATES: ProgramTemplate[] = [
     title: 'Full Body A/B/C',
     experience: 'Intermediate',
     daysPerWeek: 3,
+    focus: 'Balanced',
     description:
       'High-efficiency full-body split for intermediate lifters. Combines heavy barbell compounds with targeted accessory work across 3 alternating days.',
     durationLabel: '~50–60 min',
@@ -358,10 +388,11 @@ export const PROGRAM_TEMPLATES: ProgramTemplate[] = [
     title: 'Upper / Lower',
     experience: 'Intermediate',
     daysPerWeek: 4,
+    focus: 'Balanced',
     isRecommended: true,
     scientificBadge: 'Recommended Default',
     description:
-      'The premier evidence-based hypertrophy and strength routine for intermediate trainees. Pairs heavy compounds with isolated deadlift management.',
+      'Alternate upper and lower days. Practise the squat and deadlift on separate lower sessions with recovery time between them.',
     durationLabel: '~50–60 min',
     days: [
       {
@@ -431,8 +462,9 @@ export const PROGRAM_TEMPLATES: ProgramTemplate[] = [
     title: 'Push / Pull / Legs + Upper / Lower',
     experience: 'Intermediate',
     daysPerWeek: 5,
+    focus: 'Muscle',
     description:
-      'High-frequency hybrid split that builds significant weekly volume without making any individual workout excessively long or fatiguing.',
+      'Combine push, pull and leg days with an upper/lower pair. Rest after the deadlift session before training legs.',
     durationLabel: '~50–60 min',
     days: [
       {
@@ -516,6 +548,7 @@ export const PROGRAM_TEMPLATES: ProgramTemplate[] = [
     title: 'Full Body',
     experience: 'Advanced',
     daysPerWeek: 3,
+    focus: 'Balanced',
     description:
       'Concentrated full-body loading for advanced trainees. Uses higher working sets per compound lift to drive maximal mechanical tension with efficient scheduling.',
     durationLabel: '~55–65 min',
@@ -573,6 +606,7 @@ export const PROGRAM_TEMPLATES: ProgramTemplate[] = [
     title: 'Upper / Lower',
     experience: 'Advanced',
     daysPerWeek: 4,
+    focus: 'Balanced',
     description:
       'High-volume 4-day power and hypertrophy split for seasoned lifters. Emphasizes heavy strength blocks followed by dense accessory volume.',
     durationLabel: '~55–65 min',
@@ -644,10 +678,11 @@ export const PROGRAM_TEMPLATES: ProgramTemplate[] = [
     title: 'Push / Pull / Legs + Upper / Lower',
     experience: 'Advanced',
     daysPerWeek: 5,
+    focus: 'Muscle',
     isRecommended: true,
     scientificBadge: 'Peak Stimulus',
     description:
-      'The ultimate 5-day hybrid routine for advanced athletes. Delivers high weekly stimulus with dedicated strength and hypertrophy exposure across 5 structured training sessions.',
+      'Five days with 14–17 sets per session. Take a rest day after heavy pulls and another before the final lower-body day.',
     durationLabel: '~55–65 min',
     days: [
       {
@@ -722,7 +757,34 @@ export const PROGRAM_TEMPLATES: ProgramTemplate[] = [
       },
     ],
   },
+  ...SPECIALTY_TEMPLATES,
 ];
+
+export type TemplateFilters = {
+  experience?: Difficulty;
+  days?: ProgramTemplate['daysPerWeek'];
+  focus?: ProgramTemplate['focus'];
+  gear?: typeof TEMPLATE_GEAR[number];
+};
+
+export function templateGear(t: ProgramTemplate): typeof TEMPLATE_GEAR[number] {
+  const equipment = new Set(t.days.flatMap(day => day.exercises.map(e => EXERCISE_MAP[e.exerciseId]?.equipment)));
+  if (equipment.size === 1) {
+    if (equipment.has('Machine')) return 'Machines';
+    if (equipment.has('Dumbbell')) return 'Dumbbells';
+    if (equipment.has('Bodyweight')) return 'Bodyweight';
+    if (equipment.has('Barbell')) return 'Barbell';
+  }
+  return 'Mixed gym';
+}
+
+export function filterTemplates(filters: TemplateFilters) {
+  return PROGRAM_TEMPLATES.filter(t =>
+    (!filters.experience || t.experience === filters.experience) &&
+    (!filters.days || t.daysPerWeek === filters.days) &&
+    (!filters.focus || t.focus === filters.focus) &&
+    (!filters.gear || templateGear(t) === filters.gear));
+}
 
 /**
  * Converts a ProgramTemplate's days to WorkoutPlan format for saving into `plans`.
@@ -738,6 +800,9 @@ export function templateToPlans(
     emoji: d.emoji,
     muscles: [...d.muscles],
     exercises: d.exercises.map((e) => {
+      if (EXERCISE_MAP[e.exerciseId]?.movement === 'Cardio') {
+        return { ...e, targetReps: `${e.targetReps} min`, targetWeightKg: null };
+      }
       const def = exerciseDefaults?.[e.exerciseId];
       return {
         exerciseId: e.exerciseId,
@@ -775,7 +840,7 @@ export function validateCuratedTemplates(
       errors.push(`Template "${t.id}" has invalid experience: "${t.experience}"`);
     }
 
-    if (![3, 4, 5].includes(t.daysPerWeek)) {
+    if (!TEMPLATE_DAYS.includes(t.daysPerWeek)) {
       errors.push(`Template "${t.id}" has invalid daysPerWeek: ${t.daysPerWeek}`);
     }
 
@@ -785,13 +850,18 @@ export function validateCuratedTemplates(
       );
     }
 
+    if (!TEMPLATE_FOCUS.includes(t.focus)) errors.push(`Missing focus: ${t.id}`);
     const seenDayIds = new Set<string>();
+    const titles = new Set<string>();
     for (let dIdx = 0; dIdx < t.days.length; dIdx++) {
       const day = t.days[dIdx];
       if (!day.id || seenDayIds.has(day.id)) {
         errors.push(`Template "${t.id}" has duplicate/missing day id: "${day.id}"`);
       }
       seenDayIds.add(day.id);
+      const key = day.title.trim().toLowerCase();
+      if (!key || titles.has(key)) errors.push(`Missing or duplicate day title: ${t.id}`);
+      titles.add(key);
 
       if (day.exercises.length === 0 || day.exercises.length > 5) {
         errors.push(
@@ -814,13 +884,14 @@ export function validateCuratedTemplates(
         }
         seenExIds.add(spec.exerciseId);
 
-        if (!spec.sets || spec.sets <= 0) {
+        if (!Number.isInteger(spec.sets) || spec.sets <= 0) {
           errors.push(
             `Template "${t.id}" day "${day.title}" exercise "${spec.exerciseId}" has invalid sets: ${spec.sets}`,
           );
         }
 
-        if (!spec.targetReps || !/^\d+[-–]\d+$/.test(spec.targetReps)) {
+        const [low, high] = (spec.targetReps || '').split(/[-–]/).map(Number);
+        if (!/^\d+[-–]\d+$/.test(spec.targetReps) || low < 1 || high < low) {
           errors.push(
             `Template "${t.id}" day "${day.title}" exercise "${spec.exerciseId}" has invalid targetReps: "${spec.targetReps}"`,
           );

@@ -694,3 +694,17 @@ describe('My Plans drag-and-drop reordering', () => {
     expect(usePulse.getState().plans).toBe(before);
   });
 });
+
+
+it('keeps a suggested load isolated from other sets, plan targets and remembered defaults', () => {
+  const specs = [{ exerciseId: 'bench-press', sets: 4, targetReps: '8-12', targetWeightKg: 60 }];
+  const w = usePulse.getState().startWorkout('One-off', specs);
+  const before = usePulse.getState();
+  const sets = w.exercises[0].sets;
+  expect(sets.every(set => set.setType === 'working')).toBe(true);
+  before.patchSet('bench-press', sets[0].id, { weightKg: 62.5, reps: 8 }, true);
+  const after = usePulse.getState();
+  expect(after.activeWorkout?.exercises[0].sets.map(s => s.weightKg)).toEqual([62.5,60,60,60]);
+  expect(after.plans).toBe(before.plans);
+  expect(after.exerciseDefaults).toBe(before.exerciseDefaults);
+});

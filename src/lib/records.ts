@@ -1,6 +1,6 @@
 import { EXERCISE_MAP } from '../data/exercises';
 import type { ManualPR, Workout } from '../types';
-import { bestForExercise, e1rm } from './stats';
+import { bestForExercise, e1rm, recordEvents, workingSet } from './stats';
 
 /**
  * Records data layer for the Progress → Records tab.
@@ -19,7 +19,7 @@ export interface PrEvent {
   date: string;
   /** Estimated 1RM for weighted lifts; reps for bodyweight/cardio */
   value: number;
-  kind: '1RM' | 'Reps';
+  kind: '1RM' | 'Reps' | 'Weight';
   weightKg: number;
   reps: number;
 }
@@ -37,32 +37,11 @@ function monthDiff(from: Date, to: Date): number {
  * set beats the previous best for its exercise.
  */
 export function prTimeline(workouts: Workout[]): PrEvent[] {
-  const sorted = [...workouts].sort(
-    (a, b) => new Date(a.endTime).getTime() - new Date(b.endTime).getTime(),
-  );
-  const bestByExercise = new Map<string, number>();
-  const events: PrEvent[] = [];
-
-  for (const w of sorted) {
-    for (const we of w.exercises) {
-      const ex = EXERCISE_MAP[we.exerciseId];
-      const isBodyweight = ex?.equipment === 'Bodyweight' || ex?.movement === 'Cardio';
-      for (const s of we.sets) {
-        if (!s.completed || s.reps == null) continue;
-        const weightKg = s.weightKg ?? (isBodyweight ? 0 : null);
-        if (weightKg == null) continue;
-
-        const kind: PrEvent['kind'] = weightKg > 0 ? '1RM' : 'Reps';
-        const value = kind === '1RM' ? e1rm(weightKg, s.reps) : s.reps;
-        const previous = bestByExercise.get(we.exerciseId);
-        if (previous != null && value <= previous) continue;
-
-        bestByExercise.set(we.exerciseId, value);
-        events.push({ exerciseId: we.exerciseId, date: w.endTime, value, kind, weightKg, reps: s.reps });
-      }
-    }
-  }
-  return events;
+  return recordEvents(workouts).map(({ exerciseId, date, weightKg, reps, kind }) => ({
+    exerciseId, date, weightKg, reps,
+    kind: kind === 'Volume' ? 'Weight' : kind,
+    value: kind === '1RM' ? e1rm(weightKg, reps) : kind === 'Reps' ? reps : weightKg,
+  }));
 }
 
 /** PR counts per calendar month for the last `months` months (oldest → newest). */
@@ -92,12 +71,13 @@ function forEachWeightedSet(
   for (const w of workouts) {
     for (const we of w.exercises) {
       const ex = EXERCISE_MAP[we.exerciseId];
-      const isBodyweight = ex?.equipment === 'Bodyweight' || ex?.movement === 'Cardio';
+      if (ex?.movement === 'Cardio') continue;
+      const isBodyweight = ex?.equipment === 'Bodyweight';
       for (const s of we.sets) {
-        if (!s.completed || s.reps == null) continue;
+        if (!workingSet(s) || s.reps == null) continue;
         const weightKg = s.weightKg ?? (isBodyweight ? 0 : null);
         if (weightKg == null || weightKg <= 0) continue;
-        cb(w.endTime, weightKg, s.reps);
+        cb(w.endTime || w.startTime, weightKg, s.reps);
       }
     }
   }
@@ -233,7 +213,7 @@ export function buildRecords(workouts: Workout[], manualPRs: ManualPR[]): Record
   const byExercise = new Map<string, RecordEntry>();
   for (const r of [...manualRecords, ...workoutRecords]) {
     const current = byExercise.get(r.exerciseId);
-    if (!current || r.e1rmKg > current.e1rmKg) byExercise.set(r.exerciseId, r);
+    if (!current || r.e1rmKg > current.e1rmKg || (!current.weightKg && !r.weightKg && r.reps > current.reps)) byExercise.set(r.exerciseId, r);
   }
   return [...byExercise.values()];
 }

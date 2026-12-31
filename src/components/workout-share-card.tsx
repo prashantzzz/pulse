@@ -24,7 +24,7 @@ import { captureRef } from 'react-native-view-shot';
 
 import { formatDurationLabel } from '../lib/format';
 import { hapticsLight, hapticsSuccess, hapticsWarning } from '../lib/haptics';
-import { detectPRs, formatCompact, workoutStats } from '../lib/stats';
+import { detectPRs, formatCompact, previousEquivalent, workoutStats } from '../lib/stats';
 import { toUserVolume } from '../lib/units';
 import { usePulse } from '../store/useStore';
 import { colors, fonts, radius, spacing, useAccent } from '../theme';
@@ -81,11 +81,10 @@ export const WorkoutShareCard = forwardRef<WorkoutShareCardHandle, WorkoutShareC
     const scale = Math.max(0.58, Math.min(1, availableWidth / 375));
     const styles = useMemo(() => createStyles(scale), [scale]);
 
-    const stats = workoutStats(workout);
+    const mass = usePulse((s) => s.profile?.weightKg);
+    const stats = workoutStats(workout, mass);
     const prs = detectPRs(workout, history);
-    const prevEquivalent = [...history]
-      .reverse()
-      .find((w) => w.title === workout.title && w.id !== workout.id);
+    const prevEquivalent = previousEquivalent(history, workout);
     const hasBaseline = prevEquivalent ? workoutStats(prevEquivalent).sets > 0 : false;
 
     const formattedDate = new Date(workout.startTime).toLocaleDateString('en-US', {
@@ -95,12 +94,15 @@ export const WorkoutShareCard = forwardRef<WorkoutShareCardHandle, WorkoutShareC
     });
 
     const accent = colors.accent;
-    const volumeValue = `${formatCompact(toUserVolume(stats.volumeKg, weightUnit))} ${weightUnit}`;
+    const volumeValue = stats.volumeKg > 0 ? `${formatCompact(toUserVolume(stats.volumeKg, weightUnit))} ${weightUnit}`
+      : stats.distanceKm > 0 ? `${stats.distanceKm.toFixed(2)} km`
+      : stats.durationSec > 0 ? `${stats.durationSec}s` : `${stats.reps} reps`;
+    const volumeLabel = stats.volumeKg > 0 ? 'Total Volume' : stats.distanceKm > 0 ? 'Distance' : stats.durationSec > 0 ? 'Timed work' : 'Repetitions';
     const prValue = prs.length > 0 ? String(prs.length) : hasBaseline ? '0' : '—';
     const figureHeight = 160 * scale;
     const figureWidth = figureHeight / 2;
     const shareTitle = `NextRep: ${workout.title} Completed`;
-    const shareText = `Crushed ${workout.title} on NextRep! ${stats.exercises} exercises, ${formatCompact(toUserVolume(stats.volumeKg, weightUnit))} ${weightUnit} volume lifted.`;
+    const shareText = `Crushed ${workout.title} on NextRep! ${stats.exercises} exercises, ${volumeValue}.`;
 
     const handleShare = async () => {
       if (isSharing) return;
@@ -317,7 +319,7 @@ export const WorkoutShareCard = forwardRef<WorkoutShareCardHandle, WorkoutShareC
                     minimumFontScale={0.68}>
                     {volumeValue}
                   </T>
-                  <T style={styles.statLabel}>Total Volume</T>
+                  <T style={styles.statLabel}>{volumeLabel}</T>
                 </View>
                 <View style={styles.statDivider} />
                 <View style={styles.statCell}>

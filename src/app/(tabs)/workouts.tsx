@@ -15,6 +15,12 @@ import { MotionReveal } from '../../motion';
 import { EXERCISE_MAP } from '../../data/exercises';
 import {
   PROGRAM_TEMPLATES,
+  TEMPLATE_DAYS,
+  TEMPLATE_GEAR,
+  TEMPLATE_FOCUS,
+  templateGear,
+  filterTemplates,
+  type TemplateFilters,
   SCIENTIFIC_CITATIONS,
   SCIENTIFIC_PRINCIPLES,
   templateToPlans,
@@ -30,10 +36,9 @@ import { usePulse } from '../../store/useStore';
 import { consumeWorkoutsTab } from '../../lib/nav-intent';
 import { shouldConfirmTemplateReplace } from '../../lib/plan-replacement';
 import { colors, gradients, layout, radius, spacing, useAccent } from '../../theme';
-import type { Difficulty, WorkoutPlan } from '../../types';
+import type { WorkoutPlan } from '../../types';
 
-type ExperienceFilter = 'All' | Difficulty;
-type DaysFilter = 'All' | '3 Days' | '4 Days' | '5 Days';
+const PAGE_SIZE = 4;
 
 export default function WorkoutsScreen() {
   useAccent();
@@ -80,29 +85,35 @@ export default function WorkoutsScreen() {
       experienceLevel: profile?.experience,
       daysPerWeek: profile?.frequencyPerWeek,
       goals: profile?.goal,
+      equipment: profile?.equipment,
+      style: profile?.style,
     });
-  }, [profile?.experience, profile?.frequencyPerWeek, profile?.goal]);
+  }, [profile?.experience, profile?.frequencyPerWeek, profile?.goal, profile?.equipment, profile?.style]);
 
-  // Default filters to the user's current onboarding profile for instant relevance
-  const defaultExp: ExperienceFilter = profile?.experience ?? 'All';
-  const defaultDays: DaysFilter =
-    profile?.frequencyPerWeek === 3
-      ? '3 Days'
-      : profile?.frequencyPerWeek === 4
-      ? '4 Days'
-      : profile?.frequencyPerWeek === 5
-      ? '5 Days'
-      : 'All';
-
-  const [expFilter, setExpFilter] = useState<ExperienceFilter>(defaultExp);
-  const [daysFilter, setDaysFilter] = useState<DaysFilter>(defaultDays);
+  // The profile recommendation is separate. Always let users see the full catalog.
+  const [filters, setFilters] = useState<TemplateFilters>({});
+  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
+  const changeFilters = (next: TemplateFilters) => {
+    setFilters(next);
+    setVisibleCount(PAGE_SIZE);
+  };
+  const filteredTemplates = useMemo(() => filterTemplates(filters), [filters]);
+  const activeFilters = Object.values(filters).some(Boolean);
+  const starting = useRef(false);
+  useFocusEffect(useCallback(() => {
+    starting.current = false;
+  }, []));
 
   // Modal states
   const [replaceTarget, setReplaceTarget] = useState<ProgramTemplate | null>(null);
   const [sourcesOpen, setSourcesOpen] = useState(false);
 
   const begin = (plan: WorkoutPlan) => {
-    const w = startWorkout(plan.title, plan.exercises, plan.id);
+    if (starting.current) return;
+    starting.current = true;
+    const active = usePulse.getState().activeWorkout;
+    if (active) toast('Resume or finish your active workout first');
+    const w = active ?? startWorkout(plan.title, plan.exercises, plan.id);
     router.push(`/workout/${w.id}`);
   };
 
@@ -121,16 +132,6 @@ export default function WorkoutsScreen() {
     setTab('My Plans');
     setReplaceTarget(null);
   };
-
-  // Filter templates for the "All Templates" browsing section
-  const filteredTemplates = PROGRAM_TEMPLATES.filter((t) => {
-    if (expFilter !== 'All' && t.experience !== expFilter) return false;
-    if (daysFilter !== 'All') {
-      const daysCount = parseInt(daysFilter.split(' ')[0], 10);
-      if (t.daysPerWeek !== daysCount) return false;
-    }
-    return true;
-  });
 
   return (
     <Screen
@@ -167,7 +168,7 @@ export default function WorkoutsScreen() {
               ? plans.length > 0
                 ? `${plans.length} plan${plans.length > 1 ? 's' : ''} · active routine`
                 : 'No active plan · choose a template'
-              : `${PROGRAM_TEMPLATES.length} evidence-based programs`}
+              : `${PROGRAM_TEMPLATES.length} training programs`}
           </T>
         </View>
         <Row gap={8}>
@@ -251,7 +252,7 @@ export default function WorkoutsScreen() {
       ) : (
         /* Tab: Templates */
         <View style={{ marginTop: spacing.lg, gap: spacing.xl }}>
-          {/* Top Section: Recommended Hero Card */}
+          {/* Keep the profile pick out of filtered results. */}
           <View style={{ gap: spacing.sm }}>
             <Row align="space-between" style={{ paddingHorizontal: 2 }}>
               <T variant="label" accent style={{ letterSpacing: 0.8 }}>
@@ -272,63 +273,41 @@ export default function WorkoutsScreen() {
 
           {/* Bottom Section: All Templates Browser */}
           <View style={{ gap: spacing.md, marginTop: spacing.sm }}>
-            <View style={{ gap: 4 }}>
-              <T variant="h3">All Templates</T>
-              <T variant="micro" dim>
-                Browse all 9 evidence-based splits or filter by experience and days
-              </T>
-            </View>
-
-            {/* Filter 1: Experience */}
-            <View style={{ gap: 6 }}>
-              <T variant="micro" dim style={{ textTransform: 'uppercase', letterSpacing: 0.8 }}>
-                Experience Level
-              </T>
-              <Row gap={8} wrap>
-                {(['All', 'Beginner', 'Intermediate', 'Advanced'] as const).map((lvl) => (
-                  <Chip
-                    key={lvl}
-                    label={lvl}
-                    selected={expFilter === lvl}
-                    onPress={() => setExpFilter(lvl)}
-                  />
-                ))}
-              </Row>
-            </View>
-
-            {/* Filter 2: Days / Week */}
-            <View style={{ gap: 6, marginTop: 2 }}>
-              <T variant="micro" dim style={{ textTransform: 'uppercase', letterSpacing: 0.8 }}>
-                Training Frequency
-              </T>
-              <Row gap={8} wrap>
-                {(['All', '3 Days', '4 Days', '5 Days'] as const).map((d) => (
-                  <Chip
-                    key={d}
-                    label={d}
-                    selected={daysFilter === d}
-                    onPress={() => setDaysFilter(d)}
-                  />
-                ))}
-              </Row>
-            </View>
+            <Row align="space-between">
+              <T variant="h3">Templates · {filteredTemplates.length}</T>
+              {activeFilters && (
+                <Pressable accessibilityRole="button" onPress={() => changeFilters({})} hitSlop={10}>
+                  <T variant="smallMedium" accent>Clear filters</T>
+                </Pressable>
+              )}
+            </Row>
+            <FilterLine label="Experience" options={['Beginner', 'Intermediate', 'Advanced'] as const}
+              value={filters.experience} onChange={experience => changeFilters({ ...filters, experience })} />
+            <FilterLine label="Days per week" options={TEMPLATE_DAYS}
+              value={filters.days} onChange={days => changeFilters({ ...filters, days })} />
+            <FilterLine label="Training focus" options={TEMPLATE_FOCUS}
+              value={filters.focus} onChange={focus => changeFilters({ ...filters, focus })} />
+            <FilterLine label="Equipment" options={TEMPLATE_GEAR}
+              value={filters.gear} onChange={gear => changeFilters({ ...filters, gear })} />
 
             {/* Template Cards List */}
             <View style={{ marginTop: spacing.xs, gap: spacing.lg }}>
-              {filteredTemplates.map((template, i) => (
-                <MotionReveal key={`${expFilter}|${daysFilter}|${template.id}`} delay={Math.min(i, 6) * 70}>
-                  <TemplateCard
+              {filteredTemplates.slice(0, visibleCount).map(template => (
+                  <TemplateCard key={template.id}
                     template={template}
                     onUse={() => handleApplyTemplate(template)}
                   />
-                </MotionReveal>
               ))}
+              {visibleCount < filteredTemplates.length && (
+                <Button variant="outline" label={`Show more · ${filteredTemplates.length - visibleCount} remaining`}
+                  onPress={() => setVisibleCount(n => n + PAGE_SIZE)} />
+              )}
 
               {filteredTemplates.length === 0 ? (
                 <Card style={{ padding: spacing.xl, alignItems: 'center' }}>
                   <Ionicons name="filter-outline" size={32} color={colors.textMuted} />
                   <T variant="body" dim center style={{ marginTop: 8 }}>
-                    No templates match the selected filter combination.
+                    No matching templates. Clear a filter to see more options.
                   </T>
                 </Card>
               ) : null}
@@ -397,8 +376,7 @@ export default function WorkoutsScreen() {
           </View>
 
           <T variant="small" dim style={{ lineHeight: 20 }}>
-            NextRep&apos;s workout templates are synthesized from peer-reviewed sports science, progressive overload
-            principles, and the latest resistance training consensus.
+            These programs apply findings from training research. The exact routines and session times are NextRep estimates.
           </T>
 
           <T variant="label" accent style={{ marginTop: 4 }}>
@@ -496,6 +474,7 @@ function RecommendedHeroCard({
         <MotionReveal observe={false} delay={280}>
           <T variant="small" dim style={{ marginTop: 4, lineHeight: 19 }}>
             {recommendation.emphasisDescription}
+            {recommendation.matchNote ? '\n' + recommendation.matchNote : ''}
           </T>
         </MotionReveal>
 
@@ -510,7 +489,7 @@ function RecommendedHeroCard({
         <MotionReveal observe={false} delay={340}>
         <Row align="space-between" style={{ marginTop: 10 }}>
           <T variant="micro" muted>
-            {template.days.length} workouts · {totalExercises} exercises · {totalSets} weekly sets
+            {template.days.length} workouts · {totalExercises} exercises · {totalSets} {template.focus === 'Conditioning' ? 'sets + intervals' : 'weekly sets'}
           </T>
         </Row>
         </MotionReveal>
@@ -667,6 +646,26 @@ function CardioGuidanceCard({ guidance }: { guidance: CardioGuidance }) {
 // Template Card with in-place Collapsible Days and Exercises
 // ---------------------------------------------------------------------------
 
+function FilterLine<TValue extends string | number>({ label, options, value, onChange }: {
+  label: string;
+  options: readonly TValue[];
+  value?: TValue;
+  onChange: (v?: TValue) => void;
+}) {
+  return (
+    <View style={{ gap: 6 }}>
+      <T variant="micro" dim>{label}</T>
+      <Row gap={6} wrap>
+        <Chip label="All" selected={value == null} onPress={() => onChange()} />
+        {options.map(option => (
+          <Chip key={option} label={String(option)} selected={value === option}
+            onPress={() => onChange(value === option ? undefined : option)} />
+        ))}
+      </Row>
+    </View>
+  );
+}
+
 function TemplateCard({
   template,
   onUse,
@@ -674,6 +673,7 @@ function TemplateCard({
   template: ProgramTemplate;
   onUse: () => void;
 }) {
+  const [preview, setPreview] = useState(false);
   const totalExercises = template.days.reduce((sum, d) => sum + d.exercises.length, 0);
   const totalSets = template.days.reduce(
     (sum, d) => sum + d.exercises.reduce((sSum, e) => sSum + e.sets, 0),
@@ -711,6 +711,9 @@ function TemplateCard({
         <T variant="small" dim style={{ marginTop: 4, lineHeight: 19 }}>
           {template.description}
         </T>
+        <T variant="smallMedium" accent style={{ marginTop: spacing.sm }}>
+          {template.focus} · {templateGear(template)}
+        </T>
 
         <Row gap={4} wrap style={{ marginTop: 8 }}>
           {allMuscles.map((m) => (
@@ -720,7 +723,7 @@ function TemplateCard({
 
         <Row align="space-between" style={{ marginTop: 10 }}>
           <T variant="micro" muted>
-            {template.days.length} workouts · {totalExercises} exercises · {totalSets} weekly sets
+            {template.days.length} workouts · {totalExercises} exercises · {totalSets} {template.focus === 'Conditioning' ? 'sets + intervals' : 'weekly sets'}
           </T>
         </Row>
       </View>
@@ -728,15 +731,17 @@ function TemplateCard({
       {/* Divider */}
       <View style={styles.templateDivider} />
 
-      {/* Collapsible Day Preview Cards */}
       <View style={styles.daysListWrap}>
-        <T variant="label" dim style={{ marginBottom: 4 }}>
-          WORKOUT DAYS ({template.days.length})
-        </T>
-        {template.days.map((day, idx) => (
-          <MotionReveal key={day.id} delay={Math.min(idx, 6) * 45} observe={false}>
-            <CollapsibleTemplateDay day={day} index={idx} />
-          </MotionReveal>
+        <Pressable accessibilityRole="button" accessibilityState={{ expanded: preview }}
+          accessibilityLabel={`${preview ? 'Hide' : 'Preview'} workouts for ${template.title}`}
+          onPress={() => setPreview(v => !v)} style={{ paddingVertical: spacing.sm }}>
+          <Row align="space-between">
+            <T variant="bodySemi">{preview ? 'Hide' : 'Preview'} {template.days.length} workout days</T>
+            <Ionicons name={preview ? 'chevron-up' : 'chevron-down'} size={18} color={colors.accent} />
+          </Row>
+        </Pressable>
+        {preview && template.days.map((day, idx) => (
+          <CollapsibleTemplateDay key={day.id} day={day} index={idx} />
         ))}
       </View>
 
@@ -830,7 +835,7 @@ function CollapsibleTemplateDay({
               </View>
               <View style={styles.repBadge}>
                 <T variant="micro" accent style={{ fontWeight: '600' }}>
-                  {spec.sets} × {spec.targetReps}
+                  {spec.sets} × {spec.targetReps}{ex.movement === 'Cardio' ? ' min' : ''}
                 </T>
               </View>
             </View>

@@ -1,3 +1,4 @@
+import { learn, readiness, type Readiness } from '../../lib/coaching';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
@@ -19,6 +20,7 @@ import {
   detectPRs,
   formatCompact,
   getSmartTodayPlan,
+  safeTs, previousEquivalent,
   nextMoves,
   workoutsInLastDays,
   workoutStats,
@@ -58,15 +60,21 @@ export default function HomeScreen() {
     ? Math.round(((weekStats.volume - prevWeekVolume) / prevWeekVolume) * 100)
     : null;
   const streak = currentStreak(workouts);
-  const last = workouts.reduce<typeof workouts[number] | null>((best, w) => (!best || new Date(w.startTime) > new Date(best.startTime) ? w : best), null) ?? workouts[workouts.length - 1];
-  const lastPrevSession = last
-    ? [...workouts]
-        .filter((w) => w.id !== last.id)
-        .sort((a, b) => new Date(b.startTime).getTime() - new Date(a.startTime).getTime())
-        .find((w) => w.title === last.title)
-    : undefined;
+  const last = workouts.reduce<typeof workouts[number] | null>((best, w) => (!best || safeTs(w) > safeTs(best) ? w : best), null) ?? workouts[workouts.length - 1];
+  const lastPrevSession = last ? previousEquivalent(workouts, last) : undefined;
   const recentPrs = last ? [...detectPRs(last, workouts)].sort((a, b) => b.deltaPct - a.deltaPct) : [];
-  const moves = nextMoves(workouts, plans, smartPlanResult.plan?.id, weightUnit);
+  const coaching = usePulse(s => s.coaching);
+  const updateCoaching = usePulse(s => s.updateCoaching);
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 60000);
+    return () => clearInterval(timer);
+  }, []);
+  const feeling = readiness(coaching, now);
+  const suggestions = activeWorkout ? [] : nextMoves(workouts, plans, smartPlanResult.plan?.id, weightUnit, profile, coaching);
+
+  const [hidden, setHidden] = useState<NextMove['kind'][]>([]);
+  const moves = suggestions.filter(m => !hidden.includes(m.kind));
 
   // celebrate the PR with a mount pulse
   const pulse = useAnimatedValue(0);
@@ -106,7 +114,7 @@ export default function HomeScreen() {
                 <MotionMetric value={`${streak}`} variant="bodySemi" style={{ fontSize: 15, color: colors.accent }} />
               </View>
             </MotionReveal>
-            <Pressable onPress={() => router.push('/profile' as never)}>
+            <Pressable onPress={() => router.navigate('/(tabs)/profile' as never)}>
               <Avatar name={profile?.name ?? 'Athlete'} uri={profile?.avatarUrl} size={40} hue={90} showRing={streak > 0} />
             </Pressable>
           </Row>
@@ -174,7 +182,7 @@ export default function HomeScreen() {
         <Card gradient="charcoal" style={{ padding: spacing.lg }}>
           <Row align="space-between" style={{ marginBottom: spacing.md }}>
             <T variant="label" dim>
-              This Week
+              Last 7 days
             </T>
             {weekVolDelta != null ? (
               <Row gap={16}>
@@ -306,11 +314,34 @@ export default function HomeScreen() {
       ) : null}
 
       {/* your next move — contextual recommendations carousel */}
-      {moves.length > 0 ? (
+      {suggestions.length > 0 ? (
         <Section title="Your Next Move">
           <MotionReveal delay={90}>
-          <NextMovesCarousel
+          {workouts.length > 0 && (
+            <View style={{ gap: spacing.sm, marginBottom: spacing.md }}>
+              <T variant="smallMedium">How do you feel today?</T>
+              <Row gap={8}>
+                {(['usual', 'tired', 'sore'] as Readiness[]).map(value => (
+                  <Pressable key={value} accessibilityRole="button" accessibilityState={{ selected: feeling === value }}
+                    style={{ flex: 1, alignItems: 'center', paddingVertical: 11, borderRadius: radius.md,
+                      backgroundColor: feeling === value ? colors.accentSoft : colors.surface2 }}
+                    onPress={() => {
+                      const at = Date.now();
+                      setNow(at);
+                      updateCoaching(c => ({ ...c, checkIn: { feeling: value, at } }));
+                      setHidden([]);
+                    }}>
+                    <T variant="smallMedium" accent={feeling === value}>{value === 'usual' ? 'As usual' : value === 'tired' ? 'Tired' : 'Sore'}</T>
+                  </Pressable>
+                ))}
+              </Row>
+              <T variant="micro" dim>Check-ins last 24 hours. Tired or sore pauses load increases.</T>
+            </View>
+          )}
+          {moves.length > 0 && <NextMovesCarousel
+            key={moves.map(m => m.kind).join('-')}
             moves={moves}
+            onHide={kind => setHidden(current => [...current, kind])}
             onStartPlan={(planId) => {
               const p = plans.find((x) => x.id === planId);
               if (!p) return;
@@ -324,7 +355,20 @@ export default function HomeScreen() {
               router.navigate('/(tabs)/progress' as never);
             }}
             onBrowsePlans={() => router.navigate('/(tabs)/workouts' as never)}
-          />
+          />}
+          {Object.keys(coaching.feedback ?? {}).length > 0 && (
+            <Pressable accessibilityRole="button" onPress={() => {
+              updateCoaching(c => ({ ...c, feedback: {} }));
+              setHidden([]);
+            }} style={{ paddingVertical: spacing.sm }}>
+              <T variant="small" dim>Reset learned preferences on this device</T>
+            </Pressable>
+          )}
+          {hidden.length > 0 && (
+            <Pressable accessibilityRole="button" onPress={() => setHidden([])} style={{ paddingVertical: spacing.sm }}>
+              <T variant="smallMedium" accent>Restore hidden suggestions</T>
+            </Pressable>
+          )}
           </MotionReveal>
         </Section>
       ) : null}
@@ -350,12 +394,14 @@ function NextMovesCarousel({
   onViewExercise,
   onViewProgress,
   onBrowsePlans,
+  onHide,
 }: {
   moves: NextMove[];
   onStartPlan: (planId: string) => void;
   onViewExercise: (exerciseId: string) => void;
   onViewProgress: (tab?: string) => void;
   onBrowsePlans: () => void;
+  onHide: (kind: NextMove['kind']) => void;
 }) {
   const [w, setW] = useState(0);
   const [page, setPage] = useState(0);
@@ -394,7 +440,7 @@ function NextMovesCarousel({
   );
 
   if (moves.length === 1) {
-    return <NextMoveCard move={moves[0]} onStartPlan={onStartPlan} onViewExercise={onViewExercise} onViewProgress={onViewProgress} onBrowsePlans={onBrowsePlans} />;
+    return <NextMoveCard move={moves[0]} onStartPlan={onStartPlan} onViewExercise={onViewExercise} onViewProgress={onViewProgress} onBrowsePlans={onBrowsePlans} onHide={onHide} />;
   }
 
   return (
@@ -437,13 +483,13 @@ function NextMovesCarousel({
                 onStartPlan={onStartPlan}
                 onViewExercise={onViewExercise}
                 onViewProgress={onViewProgress}
-                onBrowsePlans={onBrowsePlans}
+                onBrowsePlans={onBrowsePlans} onHide={onHide}
               />
             </View>
           ))}
         </ScrollView>
       ) : (
-        <NextMoveCard move={moves[0]} onStartPlan={onStartPlan} onViewExercise={onViewExercise} onViewProgress={onViewProgress} onBrowsePlans={onBrowsePlans} />
+        <NextMoveCard move={moves[0]} onStartPlan={onStartPlan} onViewExercise={onViewExercise} onViewProgress={onViewProgress} onBrowsePlans={onBrowsePlans} onHide={onHide} />
       )}
       {moves.length > 1 ? (
         <Row gap={6} align="center" style={{ justifyContent: 'center', marginTop: 10 }}>
@@ -485,6 +531,7 @@ function NextMoveCard({
   onViewExercise,
   onViewProgress,
   onBrowsePlans,
+  onHide,
 }: {
   move: NextMove;
   minHeight?: number;
@@ -493,6 +540,7 @@ function NextMoveCard({
   onViewExercise: (exerciseId: string) => void;
   onViewProgress: (tab?: string) => void;
   onBrowsePlans: () => void;
+  onHide: (kind: NextMove['kind']) => void;
 }) {
   const kindMeta: Record<NextMove['kind'], { icon: string; tint: string; color: string }> = {
     recovery:        { icon: 'bed-outline',           tint: '#0d3540',           color: '#2dd4bf' },
@@ -504,6 +552,8 @@ function NextMoveCard({
     plateau:         { icon: 'pause-circle-outline',   tint: colors.dangerSoft,   color: colors.orange },
     'volume-balance':{ icon: 'layers-outline',         tint: '#1e1040',           color: '#c084fc' },
   };
+  const updateCoaching = usePulse(s => s.updateCoaching);
+  const feedback = usePulse(s => s.coaching.feedback?.[move.kind]);
   const meta = kindMeta[move.kind] ?? kindMeta['untrained'];
 
   function handleAction() {
@@ -526,7 +576,7 @@ function NextMoveCard({
           <T variant="bodySemi" style={{ fontSize: 15 }} numberOfLines={2}>
             {move.headline}
           </T>
-          <T variant="small" dim style={{ fontSize: 12.5 }} numberOfLines={3}>
+          <T variant="small" dim style={{ fontSize: 12.5 }}>
             {move.detail}
           </T>
           {move.pct != null ? (
@@ -547,6 +597,23 @@ function NextMoveCard({
               {move.cta}
             </T>
             <Ionicons name="arrow-forward" size={14} color={colors.bg} />
+          </Pressable>
+          {move.kind !== 'recovery' && move.kind !== 'starter' && (
+            <Row gap={12}>
+              {([1, -1] as const).map(vote => (
+                <Pressable key={vote} accessibilityRole="button" onPress={() => {
+                  updateCoaching(c => learn(c, move.kind, vote));
+                  if (vote < 0) onHide(move.kind);
+                }} style={{ paddingVertical: spacing.sm }}>
+                  <T variant="smallMedium" accent={!!feedback && feedback.value * vote > 0}>
+                    {vote === 1 ? 'More like this' : 'Less like this'}
+                  </T>
+                </Pressable>
+              ))}
+            </Row>
+          )}
+          <Pressable accessibilityRole="button" onPress={() => onHide(move.kind)} style={{ paddingVertical: spacing.sm }}>
+            <T variant="small" dim>Hide for now</T>
           </Pressable>
         </View>
       </Row>

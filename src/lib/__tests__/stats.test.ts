@@ -1,3 +1,6 @@
+import { computeAchievements } from '../achievements';
+import { parseWorkoutsCsv, workoutsToCsv } from '../csv';
+import { prTimeline } from '../records';
 import { EXERCISES } from '../../data/exercises';
 import type { ExerciseSet, Workout, WorkoutExercise, WorkoutPlan } from '../../types';
 import {
@@ -9,6 +12,8 @@ import {
   detectPRs,
   e1rm,
   exerciseInvolvesWeights,
+  frequencyAdherence,
+  workoutsInLastDays,
   getDefaultSetValues,
   getRecommendedRestSeconds,
   getSmartTodayPlan,
@@ -18,6 +23,7 @@ import {
   nextMove,
   nextMoves,
   plateauForExercise,
+  previousEquivalent,
   previousSet,
   progressScore,
   setVolume,
@@ -102,12 +108,12 @@ describe('setVolume', () => {
     expect(setVolume(makeSet({ weightKg: 82.5, reps: 8 }))).toBe(660);
   });
 
-  it('treats cardio distance as meters', () => {
-    expect(setVolume(makeSet({ weightKg: null, reps: null, distanceKm: 2 }))).toBe(2000);
+  it('keeps distance out of lifting volume', () => {
+    expect(setVolume(makeSet({ weightKg: null, reps: null, distanceKm: 2 }))).toBe(0);
   });
 
-  it('falls back to duration in seconds', () => {
-    expect(setVolume(makeSet({ weightKg: null, reps: null, distanceKm: null, durationSec: 45 }))).toBe(45);
+  it('keeps seconds out of lifting volume', () => {
+    expect(setVolume(makeSet({ weightKg: null, reps: null, distanceKm: null, durationSec: 45 }))).toBe(0);
   });
 
   it('returns 0 for an unlogged set', () => {
@@ -634,10 +640,10 @@ describe('progressScore', () => {
   });
 
   it('scores balanced activity proportionally', () => {
-    // 40 (3 workouts) + 16 (2 PRs) + 12 (streak) + 8 (volume capped) + 12 (consistency) + 4 (goals) = 92
+    // 40 (3 workouts) + 16 (2 PRs) + 12 (streak) + 8 (volume capped) + 1.92 (consistency) + 8 (goals) = 85.92
     expect(
       progressScore({ workoutsThisWeek: 3, prsThisMonth: 2, streak: 3, volumeKg: 48000, consistency: 12, goalCompletion: 1 }),
-    ).toBe(92);
+    ).toBe(86);
   });
 
   it('caps raw volume so it can never dominate the score', () => {
@@ -648,8 +654,8 @@ describe('progressScore', () => {
 
   it('rewards consistency more than volume at the margin', () => {
     const a = progressScore({ workoutsThisWeek: 2, prsThisMonth: 0, streak: 4, volumeKg: 80000, consistency: 5, goalCompletion: 0.5 });
-    const b = progressScore({ workoutsThisWeek: 2, prsThisMonth: 0, streak: 4, volumeKg: 0, consistency: 15, goalCompletion: 0.5 });
-    // raising consistency 5% → 15% (10 pts) outpoints 80,000 kg of extra volume (capped 8 pts)
+    const b = progressScore({ workoutsThisWeek: 2, prsThisMonth: 0, streak: 4, volumeKg: 0, consistency: 65, goalCompletion: 0.5 });
+    // raising consistency 5% → 65% (9.6 pts) outpoints 80,000 kg of extra volume (capped 8 pts)
     expect(b).toBeGreaterThan(a);
   });
 });
@@ -1445,3 +1451,82 @@ describe('getDefaultSetValues', () => {
 
 
 
+
+
+describe('analytics integrity across screens', () => {
+  const session = (sets: ExerciseSet[], age = 2) => makeWorkout({
+    startTime: daysAgo(age), endTime: daysAgo(age),
+    exercises: [makeWorkoutExercise('bench-press', sets)],
+  });
+
+  it('selects the previous matching session even when history is unsorted', () => {
+    const current = session([makeSet()], 3);
+    const prior = session([makeSet()], 4);
+    expect(previousEquivalent([session([makeSet()], 1), prior, session([makeSet()], 9)], current)).toBe(prior);
+  });
+
+  it('keeps kg, seconds and distance separate and ignores skipped muscles', () => {
+    const w = session([makeSet({ weightKg: 100, reps: 10 })]);
+    w.exercises.push(makeWorkoutExercise('squat', [makeSet({ completed: false })]),
+      makeWorkoutExercise('running', [makeSet({ weightKg: null, reps: null, distanceKm: 5 })]),
+      makeWorkoutExercise('plank', [makeSet({ weightKg: null, reps: null, durationSec: 60 })]));
+    expect(workoutStats(w)).toMatchObject({ volumeKg: 1000, distanceKm: 5, durationSec: 60, exercises: 3 });
+    expect(volumeByMuscle([w]).find(m => m.muscle === 'Quads')?.volume ?? 0).toBe(0);
+  });
+
+  it('preserves unfinished prefilled sets through CSV and still reads old exports', () => {
+    const csv = workoutsToCsv([session([makeSet(), makeSet({ completed: false, setIndex: 2 })])]);
+    expect(parseWorkoutsCsv(csv).workouts[0].exercises[0].sets.map(s => s.completed)).toEqual([true,false]);
+    const legacy = csv.split('\n').map(line => line.slice(0, line.lastIndexOf(','))).join('\n');
+    expect(parseWorkoutsCsv(legacy).workouts[0].exercises[0].sets[0].completed).toBe(true);
+  });
+
+  it('excludes warmups and skipped loads from PRs, badges and fractional credit', () => {
+    const w = session([makeSet({ setType: 'warmup' }), makeSet({ completed: false }), makeSet({ weightKg: 10 })]);
+    expect(bestForExercise([w], 'bench-press')?.maxWeight.weightKg).toBe(10);
+    expect(computeAchievements([w]).find(a => a.title === 'Heavy Hitter')?.earned).toBe(false);
+    expect(volumeByMuscle([w]).find(v => v.muscle === 'Triceps')?.sets).toBe(0.5);
+    expect(workoutStats(w).volumeKg).toBe(50);
+  });
+
+  it('keeps earned badges independent of display units', () => {
+    const history = [session([makeSet()])];
+    expect(computeAchievements(history, 'kg').map(a => a.earned))
+      .toEqual(computeAchievements(history, 'lbs').map(a => a.earned));
+  });
+
+  it('counts one best per session and computes a weight-only delta against weight', () => {
+    const first = session([makeSet({ reps: 10 }), makeSet({ reps: 8 })], 4);
+    const second = session([makeSet({ weightKg: 105, reps: 1 })]);
+    const history = [second,first];
+    expect(prTimeline(history)).toHaveLength(2);
+    expect(detectPRs(second, history)[0]).toMatchObject({ kind: 'Weight', deltaPct: 5 });
+    expect(detectPRs(second, [second])[0].prevWeightKg).toBeNull();
+  });
+
+  it('uses reps for explicitly zero-weight sets', () => {
+    const w = session([makeSet({ weightKg: 0, reps: 20 })]);
+    expect(strengthProgression([w], 'bench-press', 1).find(p => p.value)).toMatchObject({ value: 20, unit: 'reps' });
+  });
+
+  it('uses local calendar boundaries and the start date when end time is absent', () => {
+    const w = { ...session([makeSet()], 29), endTime: '' };
+    expect(workoutsInLastDays([w,session([makeSet()],30),session([makeSet()],-1)],30)).toEqual([w]);
+  });
+
+  it('caps each week separately when measuring frequency adherence', () => {
+    expect(frequencyAdherence([session([makeSet()]),session([makeSet()])],1,2)).toBe(50);
+  });
+
+  it('avoids stale progression when the newest attempt missed reps or was hard', () => {
+    const old = session([makeSet({ reps: 12 })], 5);
+    for (const latest of [makeSet({ reps: 5 }), makeSet({ reps: 12, rpe: 10 })]) {
+      expect(nextMoves([old,session([latest])], []).some(m => m.kind === 'overload')).toBe(false);
+    }
+    expect(nextMoves([session([makeSet({ reps: 9 })])], [])[0].overloadTarget).toMatchObject({ weightKg: 100, reps: 10 });
+  });
+
+  it('does not mix a post-workout recap with a competing training prompt', () => {
+    expect(nextMoves([session([makeSet({ reps: 12 })],0)], []).map(m => m.kind)).toEqual(['recovery']);
+  });
+});

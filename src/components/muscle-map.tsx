@@ -126,10 +126,7 @@ function usePulseAnimation(active: boolean, periodMs = 1800): number {
   const [fraction, setFraction] = useState(1);
 
   useEffect(() => {
-    if (!active) {
-      setFraction(1);
-      return;
-    }
+    if (!active) return;
 
     let rafId: number;
     const start = Date.now();
@@ -151,7 +148,7 @@ function usePulseAnimation(active: boolean, periodMs = 1800): number {
     return () => cancelAnimationFrame(rafId);
   }, [active, periodMs]);
 
-  return fraction;
+  return active ? fraction : 1;
 }
 
 function buildData(
@@ -594,9 +591,9 @@ export function MuscleLegend() {
   return (
     <View style={{ flexDirection: 'row', gap: 14, alignItems: 'center' }}>
       {[
-        { c: colors.zoneWell, l: 'Well trained' },
-        { c: colors.zoneMod, l: 'Moderate' },
-        { c: colors.zoneLow, l: 'Undertrained' },
+        { c: colors.zoneWell, l: '6+ sets' },
+        { c: colors.zoneMod, l: '3–<6' },
+        { c: colors.zoneLow, l: '<3 sets' },
       ].map((x) => (
         <View key={x.l} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
           <View style={{ width: 10, height: 10, borderRadius: 3, backgroundColor: x.c }} />

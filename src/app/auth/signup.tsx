@@ -21,19 +21,13 @@ import { toast } from '../../components/misc';
 import { T } from '../../components/Text';
 import { Button, Icon } from '../../components/ui';
 import { formatAuthError, isValidEmail, resendConfirmationEmail, signUpWithEmail, signInWithGoogle } from '../../lib/auth';
-import { syncUserDataFromCloud } from '../../lib/sync';
-import { useAuth } from '../../store/useAuth';
-import { usePulse } from '../../store/useStore';
 import { accentTint, colors, layout, radius, spacing, useAccent } from '../../theme';
 
 export default function SignupScreen() {
   useAccent();
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const onboarded = usePulse((s) => s.onboarded);
-  const isInitialized = useAuth((s) => s.isInitialized);
-  const isAuthenticated = useAuth((s) => s.isAuthenticated);
-  const isVerifyingUser = useAuth((s) => s.isVerifyingUser);
+
 
   useEffect(() => {
     const onBackPress = () => {
@@ -47,12 +41,6 @@ export default function SignupScreen() {
     const sub = BackHandler.addEventListener('hardwareBackPress', onBackPress);
     return () => sub.remove();
   }, [router]);
-
-  useEffect(() => {
-    if (isInitialized && isAuthenticated && !isVerifyingUser) {
-      router.replace(onboarded ? '/(tabs)/home' : '/onboarding');
-    }
-  }, [isInitialized, isAuthenticated, isVerifyingUser, onboarded, router]);
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -119,7 +107,6 @@ export default function SignupScreen() {
 
     setErrorMessage(null);
     setLoading(true);
-    useAuth.setState({ isVerifyingUser: true });
 
     try {
       const data = await signUpWithEmail(cleanEmail, password);
@@ -127,39 +114,21 @@ export default function SignupScreen() {
         if (data.session) {
           // If auto-confirm is enabled or session is created immediately
           toast('Account created successfully');
-          try {
-            await Promise.race([
-              syncUserDataFromCloud(data.user.id),
-              new Promise((resolve) => setTimeout(resolve, 3500)),
-            ]);
-          } catch {
-            // Background sync will continue
-          }
-          const isUserOnboarded = usePulse.getState().onboarded;
-          useAuth.setState({ isVerifyingUser: false });
-          router.replace(isUserOnboarded || onboarded ? '/(tabs)/home' : '/onboarding');
         } else {
           // Email confirmation is required by Supabase project settings.
           // Show a persistent "confirm your email" screen with instructions,
           // a resend action and a path back to sign-in.
-          useAuth.setState({ isVerifyingUser: false });
           setPendingEmail(cleanEmail);
           setResendIn(60);
           toast('Check your email to confirm your account');
         }
-      } else {
-        useAuth.setState({ isVerifyingUser: false });
       }
     } catch (err: unknown) {
-      useAuth.setState({ isVerifyingUser: false });
       const msg = formatAuthError(err);
       setErrorMessage(msg);
       toast(msg);
     } finally {
       setLoading(false);
-      if (!useAuth.getState().isAuthenticated) {
-        useAuth.setState({ isVerifyingUser: false });
-      }
     }
   };
 
@@ -168,38 +137,19 @@ export default function SignupScreen() {
 
     setErrorMessage(null);
     setGoogleLoading(true);
-    useAuth.setState({ isVerifyingUser: true });
 
     try {
       const result = await signInWithGoogle();
       if (result.cancelled) {
-        useAuth.setState({ isVerifyingUser: false });
         return;
       }
       if (result.session?.user) {
         toast('Signed in with Google');
-        try {
-          await Promise.race([
-            syncUserDataFromCloud(result.session.user.id),
-            new Promise((resolve) => setTimeout(resolve, 3500)),
-          ]);
-        } catch {
-          // Background sync will continue
-        }
-        const isUserOnboarded = usePulse.getState().onboarded;
-        useAuth.setState({ isVerifyingUser: false });
-        if (isUserOnboarded || onboarded) {
-          router.replace('/(tabs)/home');
-        } else {
-          router.replace('/onboarding');
-        }
       } else {
-        useAuth.setState({ isVerifyingUser: false });
         setErrorMessage('Unable to establish session. Please try again.');
         toast('Unable to establish session');
       }
     } catch (err: unknown) {
-      useAuth.setState({ isVerifyingUser: false });
       const msg = formatAuthError(err);
       setErrorMessage(msg);
       toast(msg);
@@ -208,9 +158,6 @@ export default function SignupScreen() {
       }
     } finally {
       setGoogleLoading(false);
-      if (!useAuth.getState().isAuthenticated) {
-        useAuth.setState({ isVerifyingUser: false });
-      }
     }
   };
 

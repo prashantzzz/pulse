@@ -166,15 +166,16 @@ export default function RootLayout() {
   // verified so its async effect can finish routing the user into the app.
   const segList = segments as string[];
   const isAuthCallbackRoute = segList[0] === 'auth' && segList[1] === 'callback';
+  const isAuthForm = segList[0] === 'auth' && ['login', 'signup', 'forgot-password'].includes(segList[1]);
   const appShellReady = shouldMountAppShell({
     fontsLoaded,
     hydrated,
-    isVerifyingUser,
+    isVerifyingUser: isVerifyingUser && !isAuthForm,
     isAuthCallbackRoute,
   });
   const quickActionsReady = isQuickActionNavigationReady({
     platformOS: Platform.OS,
-    appShellReady,
+    appShellReady: appShellReady && !isVerifyingUser,
     isInitialized,
   });
 
@@ -414,7 +415,7 @@ export default function RootLayout() {
   useEffect(() => {
     // CRITICAL: Do not route or show onboarding while the app shell auth state
     // is still loading or the user's cloud status is being verified.
-    if (!appShellReady || !isInitialized) return;
+    if (!appShellReady || !isInitialized || isVerifyingUser) return;
 
     const segList = segments as string[];
     const inAuthGroup = segList[0] === 'auth';
@@ -434,7 +435,7 @@ export default function RootLayout() {
         router.replace(onboarded ? '/(tabs)/home' : '/onboarding');
       }
     }
-  }, [appShellReady, isInitialized, isAuthenticated, segments, router]);
+  }, [appShellReady, isInitialized, isVerifyingUser, isAuthenticated, segments, router]);
 
   // apply the user's accent palette when it changes
   useEffect(() => {
@@ -476,6 +477,11 @@ export default function RootLayout() {
         <Stack.Screen name="terms" options={{ animation: 'slide_from_right' }} />
       </Stack>
       </MotionSession>
+      {isAuthForm && (isVerifyingUser || isAuthenticated) && (
+        <View style={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, backgroundColor: colors.bg }}>
+          <AuthLoadingScreen />
+        </View>
+      )}
       <ToastHost />
     </GestureHandlerRootView>
   );

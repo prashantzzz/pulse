@@ -23,7 +23,7 @@ const tabSceneStyleInterpolator = ({ current: { progress } }: { current: { progr
 
 const tabTransitionSpec = {
   animation: 'timing' as const,
-  config: { duration: 280, easing: Easing.out(Easing.cubic) },
+  config: { duration: 180, easing: Easing.out(Easing.cubic) },
 };
 
 type RouteName = 'home' | 'workouts' | 'log' | 'progress' | 'profile';
@@ -40,7 +40,7 @@ function PulseTabBar({
   state,
   navigation,
 }: {
-  state: { index: number; routeNames: string[] };
+  state: { index: number; routeNames: string[]; routes: { key: string; name: string }[] };
   navigation: { emit: (e: { type: string; target: string }) => { defaultPrevented?: boolean } };
 }) {
   // keep the tab bar (FAB gradient, focused icon pill) in sync with the accent live
@@ -80,14 +80,15 @@ function PulseTabBar({
           marginBottom: Math.max(insets.bottom, 12),
         },
       ]}>
-      {TAB_META.map((tab, i) => {
-        const focused = state.index === i;
+      {TAB_META.map(tab => {
+        const focused = state.routeNames[state.index] === tab.name;
         const isCenter = tab.name === 'log';
         if (isCenter) {
           return (
             <View key={tab.name} style={styles.centerSlot}>
               <Pressable
                 onPress={() => {
+                  if (focused) return;
                   hapticsLight();
                   router.navigate('/(tabs)/log' as never);
                 }}
@@ -113,9 +114,9 @@ function PulseTabBar({
             accessibilityState={focused ? { selected: true } : undefined}
             onPress={() => {
               hapticsLight();
-              const target = state.routeNames[i];
+              const target = state.routes.find(r => r.name === tab.name)?.key ?? tab.name;
               const evt = navigation.emit({ type: 'tabPress', target });
-              if (!evt.defaultPrevented) {
+              if (!focused && !evt.defaultPrevented) {
                 router.navigate(`/(tabs)/${tab.name}` as never);
               }
             }}>

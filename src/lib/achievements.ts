@@ -1,7 +1,7 @@
 import type { IonName } from '../components/ui';
 import { EXERCISE_MAP } from '../data/exercises';
 import type { MuscleGroup, Workout } from '../types';
-import { detectPRs, longestStreak, totalVolume, workoutStats } from './stats';
+import { recordEvents, workingSet, longestStreak, totalVolume, workoutStats } from './stats';
 
 export interface Achievement {
   icon: IonName;
@@ -29,11 +29,12 @@ const PULL_FAMILY = EXERCISES_OF(['lat-pulldown', 'barbell-row', 'seated-cable-r
 export function computeAchievements(workouts: Workout[], unit: 'kg' | 'lbs' = 'kg'): Achievement[] {
   const volume = totalVolume(workouts);
   const sets = workouts.reduce((s, w) => s + workoutStats(w).sets, 0);
-  const prCount = workouts.reduce((n, w) => n + detectPRs(w, workouts).length, 0);
-  const exercisesUsed = new Set(workouts.flatMap((w) => w.exercises.map((we) => we.exerciseId))).size;
+  const prCount = recordEvents(workouts).length;
+  const exercisesUsed = new Set(workouts.flatMap((w) => w.exercises.filter(we => we.sets.some(workingSet)).map((we) => we.exerciseId))).size;
   const musclesTrained = new Set<MuscleGroup>();
   workouts.forEach((w) =>
     w.exercises.forEach((we) => {
+      if (!we.sets.some(workingSet)) return;
       const mg = EXERCISE_MAP[we.exerciseId]?.muscleGroup;
       if (mg) musclesTrained.add(mg);
     }),
@@ -43,13 +44,13 @@ export function computeAchievements(workouts: Workout[], unit: 'kg' | 'lbs' = 'k
   const setCount: Record<string, number> = {};
   workouts.forEach((w) =>
     w.exercises.forEach((we) => {
-      const done = we.sets.filter((s) => s.completed).length;
+      const done = we.sets.filter(workingSet).length;
       if (done > 0) setCount[we.exerciseId] = (setCount[we.exerciseId] ?? 0) + done;
     }),
   );
   const countSetsOf = (ids: string[]) => ids.reduce((n, id) => n + (setCount[id] ?? 0), 0);
   const anySetAtLeast = (kg: number) =>
-    workouts.some((w) => w.exercises.some((we) => we.sets.some((s) => (s.weightKg ?? 0) >= kg)));
+    workouts.some((w) => w.exercises.some((we) => we.sets.some((s) => workingSet(s) && (s.reps ?? 0) > 0 && (s.weightKg ?? 0) >= kg)));
   const biggestWorkoutVolume = workouts.reduce((best, w) => Math.max(best, workoutStats(w).volumeKg), 0);
 
   const benchSets = countSetsOf(PUSH_CHEST);
@@ -66,22 +67,22 @@ export function computeAchievements(workouts: Workout[], unit: 'kg' | 'lbs' = 'k
     {
       icon: 'flash',
       title: 'Heavy Hitter',
-      desc: isLbs ? 'Move 175+ lbs on any lift' : 'Move 80+ kg on any lift',
-      earned: anySetAtLeast(isLbs ? 175 / 2.20462 : 80),
+      desc: isLbs ? 'Move 176.37+ lbs on any lift' : 'Move 80+ kg on any lift',
+      earned: anySetAtLeast(80),
       cat: 'Strength',
     },
     {
       icon: 'fitness',
-      title: isLbs ? '225 lb Club' : '100 kg Club',
-      desc: isLbs ? 'Lift 225+ lbs on a working set' : 'Lift 100+ kg on a working set',
-      earned: anySetAtLeast(isLbs ? 225 / 2.20462 : 100),
+      title: isLbs ? '220.46 lb Club' : '100 kg Club',
+      desc: isLbs ? 'Lift 220.46+ lbs on a working set' : 'Lift 100+ kg on a working set',
+      earned: anySetAtLeast(100),
       cat: 'Strength',
     },
     {
       icon: 'trophy',
       title: '3-Plate Beast',
-      desc: isLbs ? 'Lift 315+ lbs on a working set' : 'Lift 140+ kg on a working set',
-      earned: anySetAtLeast(isLbs ? 315 / 2.20462 : 140),
+      desc: isLbs ? 'Lift 308.65+ lbs on a working set' : 'Lift 140+ kg on a working set',
+      earned: anySetAtLeast(140),
       cat: 'Strength',
     },
     { icon: 'barbell', title: 'Bench Boss', desc: 'Log 60 chest pressing sets', earned: benchSets >= 60, progress: Math.min(1, benchSets / 60), cat: 'Strength' },
@@ -94,18 +95,18 @@ export function computeAchievements(workouts: Workout[], unit: 'kg' | 'lbs' = 'k
     { icon: 'speedometer', title: '1,000 Sets', desc: 'Log 1,000 working sets', earned: sets >= 1000, progress: Math.min(1, sets / 1000), cat: 'Volume' },
     {
       icon: 'scale',
-      title: isLbs ? '500K lbs Lifted' : '250K kg Lifted',
-      desc: isLbs ? 'Move 500,000 lbs total volume' : 'Move 250,000 kg total volume',
-      earned: (isLbs ? volume * 2.20462 : volume) >= (isLbs ? 500000 : 250000),
-      progress: Math.min(1, (isLbs ? volume * 2.20462 : volume) / (isLbs ? 500000 : 250000)),
+      title: isLbs ? '551K lbs Lifted' : '250K kg Lifted',
+      desc: isLbs ? 'Move 551,156 lbs total volume' : 'Move 250,000 kg total volume',
+      earned: volume >= 250000,
+      progress: Math.min(1, volume / 250000),
       cat: 'Volume',
     },
     {
       icon: 'diamond',
       title: isLbs ? 'Two Million Lbs Titan' : 'Million Kg Titan',
-      desc: isLbs ? 'Move 2,000,000 lbs total volume' : 'Move 1,000,000 kg total volume',
-      earned: (isLbs ? volume * 2.20462 : volume) >= (isLbs ? 2000000 : 1000000),
-      progress: Math.min(1, (isLbs ? volume * 2.20462 : volume) / (isLbs ? 2000000 : 1000000)),
+      desc: isLbs ? 'Move 2,204,623 lbs total volume' : 'Move 1,000,000 kg total volume',
+      earned: volume >= 1000000,
+      progress: Math.min(1, volume / 1000000),
       cat: 'Volume',
     },
     { icon: 'git-network', title: 'Exercise Variety', desc: 'Train with 20+ distinct exercises', earned: exercisesUsed >= 20, progress: Math.min(1, exercisesUsed / 20), cat: 'Volume' },
@@ -114,9 +115,9 @@ export function computeAchievements(workouts: Workout[], unit: 'kg' | 'lbs' = 'k
     {
       icon: 'speedometer',
       title: 'Beast Mode Session',
-      desc: isLbs ? 'Hit 22,000 lbs in a single workout' : 'Hit 10,000 kg in a single workout',
-      earned: (isLbs ? biggestWorkoutVolume * 2.20462 : biggestWorkoutVolume) >= (isLbs ? 22000 : 10000),
-      progress: Math.min(1, (isLbs ? biggestWorkoutVolume * 2.20462 : biggestWorkoutVolume) / (isLbs ? 22000 : 10000)),
+      desc: isLbs ? 'Hit 22,046 lbs in a single workout' : 'Hit 10,000 kg in a single workout',
+      earned: biggestWorkoutVolume >= 10000,
+      progress: Math.min(1, biggestWorkoutVolume / 10000),
       cat: 'Volume',
     },
   ];

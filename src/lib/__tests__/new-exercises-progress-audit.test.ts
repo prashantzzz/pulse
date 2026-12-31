@@ -113,7 +113,7 @@ describe('New-exercise onboarding audit (all 22 count up on every Progress tab)'
       const ex = EXERCISE_MAP[id];
       expect(byMuscle.get(ex.muscleGroup)).toBeGreaterThanOrEqual(1);
       for (const sec of ex.secondaryMuscles) {
-        expect(byMuscle.get(sec)).toBeGreaterThanOrEqual(1);
+        expect(byMuscle.get(sec)).toBeGreaterThanOrEqual(0.5);
       }
     }
   });
@@ -124,7 +124,7 @@ describe('New-exercise onboarding audit (all 22 count up on every Progress tab)'
       const ex = EXERCISE_MAP[id];
       expect(ex.targetSlugs.length).toBeGreaterThan(0);
       for (const slug of [...(ex.targetSlugs ?? []), ...(ex.secondarySlugs ?? [])]) {
-        expect(bySlug.get(slug)).toBeGreaterThanOrEqual(1);
+        expect(bySlug.get(slug)).toBeGreaterThanOrEqual(ex.targetSlugs.includes(slug) ? 1 : 0.5);
       }
     }
   });

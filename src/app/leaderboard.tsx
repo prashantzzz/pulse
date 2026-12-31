@@ -7,7 +7,7 @@ import { BackHandler, Pressable, StyleSheet, View } from 'react-native';
 import { T } from '../components/Text';
 import { Avatar } from '../components/misc';
 import { Button, Chip, Row, Screen, ScreenHeader } from '../components/ui';
-import { consistencyPct, currentStreak, detectPRs, progressScore, totalVolume, workoutsInLastDays } from '../lib/stats';
+import { consistencyPct, currentStreak, frequencyAdherence, recordEvents, progressScore, totalVolume, workoutsInLastDays } from '../lib/stats';
 import { toUserVolume } from '../lib/units';
 import { fetchCloudFriends } from '../lib/social';
 import { useAuth } from '../store/useAuth';
@@ -26,6 +26,7 @@ export default function LeaderboardScreen() {
   const friends = usePulse((s) => s.friends);
   const setFriends = usePulse((s) => s.setFriends);
   const workouts = usePulse((s) => s.workouts);
+  const target = usePulse(s => s.profile?.frequencyPerWeek);
   const weightUnit = usePulse((s) => s.weightUnit);
   const [filter, setFilter] = useState<(typeof FILTERS)[number]>('This Week');
 
@@ -102,16 +103,22 @@ export default function LeaderboardScreen() {
       </Screen>
     );
   }
-  const myScore = progressScore({
-    workoutsThisWeek: workoutsInLastDays(workouts, 7).length,
-    prsThisMonth: workouts.slice(-30).reduce((n, w) => n + detectPRs(w, workouts).length, 0),
+  const week = workoutsInLastDays(workouts, 7);
+  const month = workoutsInLastDays(workouts, 30);
+  const recentIds = new Set(month.map(w => w.id));
+  const metrics = {
+    workoutsThisWeek: week.length,
+    prsThisMonth: recordEvents(workouts).filter(pr => recentIds.has(pr.workoutId)).length,
     streak: currentStreak(workouts),
-    volumeKg: totalVolume(workoutsInLastDays(workouts, 30)),
+    volumeKg: totalVolume(week),
+  };
+  const myScore = progressScore({
+    ...metrics,
     consistency: consistencyPct(workouts, 28),
-    goalCompletion: 0.8,
+    goalCompletion: target ? frequencyAdherence(workouts, target) / 100 : 0,
   });
 
-  const me: Friend = { id: 'me', name: 'You', isContact: true, score: myScore, workoutsThisWeek: workoutsInLastDays(workouts, 7).length, prsThisMonth: 3, streak: currentStreak(workouts), volumeKg: totalVolume(workoutsInLastDays(workouts, 7)), avatarHue: 90 };
+  const me: Friend = { id: 'me', name: 'You', isContact: true, score: myScore, ...metrics, avatarHue: 90 };
 
   // drop any persisted "You" placeholder so the live-computed row is the only one
   const realFriends = friends.filter((f) => f.id !== 'me' && f.name !== 'You');

@@ -1,3 +1,4 @@
+import { cardioExercise, cardioSummary, hasCardioData, type Coaching } from '../lib/coaching';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useSyncExternalStore } from 'react';
 import { create } from 'zustand';
@@ -103,6 +104,8 @@ interface PulseState {
   /** personal records logged manually (outside a session) */
   manualPRs: ManualPR[];
   /** User-remembered preferred/last weights and reps for exercises */
+  coaching: Coaching;
+  updateCoaching: (change: (current: Coaching) => Coaching) => void;
   exerciseDefaults: Record<string, { weightKg: number; reps: number }>;
   activeWorkout: ActiveWorkout | null;
   autoRestTimer: boolean;
@@ -126,7 +129,7 @@ interface PulseState {
     planId?: string | null,
   ) => Workout;
   /** Patch a set within the active workout */
-  patchSet: (exerciseId: string, setId: string, patch: Partial<ExerciseSet>) => void;
+  patchSet: (exerciseId: string, setId: string, patch: Partial<ExerciseSet>, setOnly?: boolean) => void;
   completeSet: (exerciseId: string, setId: string) => void;
   /** Complete the first incomplete set in the active workout and automatically start recommended rest timer */
   completeNextSetAndStartRest: () => {
@@ -233,7 +236,9 @@ function applySetCompletionToWorkout(
     const rec = getRecommendedRestSeconds(exerciseId);
     const ex = EXERCISE_MAP[exerciseId];
     const completedSet = updatedExercises.find((we) => we.exerciseId === exerciseId)?.sets.find((st) => st.id === setId);
-    const completedSetInfo = completedSet
+    const completedSetInfo = completedSet && cardioExercise(exerciseId)
+      ? `Set ${completedSet.setIndex} (${cardioSummary(completedSet)})`
+      : completedSet
       ? `Set ${completedSet.setIndex} (${completedSet.weightKg != null ? `${formatUserWeightWithUnit(completedSet.weightKg, weightUnit)} × ` : ''}${completedSet.reps ?? '–'} reps)`
       : undefined;
 
@@ -242,6 +247,10 @@ function applySetCompletionToWorkout(
       const nextS = e.sets.find((st) => !st.completed);
       if (nextS) {
         const nextEx = EXERCISE_MAP[e.exerciseId];
+        if (cardioExercise(e.exerciseId)) {
+          nextSetInfo = `Set ${nextS.setIndex} · ${nextEx?.name ?? 'Cardio'} (${cardioSummary(nextS)})`;
+          break;
+        }
         const p = previousSet(workouts, e.exerciseId, nextS.setIndex, workout.id);
         const wVal = nextS.weightKg ?? p?.weightKg;
         const rVal = nextS.reps ?? p?.reps ?? e.targetReps;
@@ -291,6 +300,8 @@ export const usePulse = create<PulseState>()(
       favorites: [],
       friends: [],
       manualPRs: [],
+      updateCoaching: change => set(state => ({ coaching: change(state.coaching) })),
+      coaching: {},
       exerciseDefaults: {},
       activeWorkout: null,
       autoRestTimer: true,
@@ -406,16 +417,17 @@ export const usePulse = create<PulseState>()(
             const targetWeight = spec.targetWeightKg ?? planEx?.targetWeightKg;
             const targetReps = spec.targetReps ?? planEx?.targetReps ?? '8-12';
 
+            const cardio = cardioExercise(spec.exerciseId);
             const sets: ExerciseSet[] = Array.from({ length: spec.sets }, (_, si) => {
               const setIndex = si + 1;
-              const isWarmup = si === 0 && spec.sets > 3;
+              // Planned sets are working sets. Warm-ups are explicitly tagged by the user.
               const prev = previousSet(workouts, spec.exerciseId, setIndex, undefined, experience);
               const defaults = getDefaultSetValues(
                 spec.exerciseId,
                 setIndex,
                 experience,
                 targetReps,
-                isWarmup,
+                false,
               );
               const remembered = get().exerciseDefaults?.[spec.exerciseId];
               const weightKg =
@@ -435,9 +447,9 @@ export const usePulse = create<PulseState>()(
               return {
                 id: genId('s'),
                 setIndex,
-                setType: isWarmup ? 'warmup' : 'working',
-                weightKg,
-                reps,
+                setType: cardio ? 'cardio' : 'working',
+                weightKg: cardio ? null : weightKg,
+                reps: cardio ? null : reps,
                 distanceKm: null,
                 durationSec: null,
                 rpe: null,
@@ -465,14 +477,17 @@ export const usePulse = create<PulseState>()(
         return active;
       },
 
-      patchSet: (exerciseId, setId, patch) =>
+      patchSet: (exerciseId, setId, patch, setOnly = false) =>
         set((s) => {
           if (!s.activeWorkout) return s;
           const clearingRest = patch.completed === false;
 
           const targetEx = s.activeWorkout.exercises.find((we) => we.exerciseId === exerciseId);
           const targetSet = targetEx?.sets.find((st) => st.id === setId);
-          const oldWeight = targetSet?.weightKg;
+          if (!targetSet || (patch.completed && cardioExercise(exerciseId) && !hasCardioData({ ...targetSet, ...patch }))) return s;
+          const isolated = setOnly || cardioExercise(exerciseId) || (patch.setType ?? targetSet.setType) === 'warmup' ||
+            (patch.weightKg == null && patch.reps == null);
+          const oldWeight = targetSet.weightKg;
 
           const updatedExercises = s.activeWorkout.exercises.map((we) => {
             if (we.exerciseId !== exerciseId) return we;
@@ -484,7 +499,7 @@ export const usePulse = create<PulseState>()(
                 }
                 // Auto-propagate weight to subsequent uncompleted sets if they were still at old weight
                 if (
-                  patch.weightKg != null &&
+                  !isolated && st.setType !== 'warmup' && patch.weightKg != null &&
                   !st.completed &&
                   st.setIndex > (targetSet?.setIndex ?? 0) &&
                   (st.weightKg === oldWeight || st.weightKg == null)
@@ -501,6 +516,9 @@ export const usePulse = create<PulseState>()(
             restTimer: clearingRest ? null : s.activeWorkout.restTimer,
             exercises: updatedExercises,
           };
+
+          // Previewed targets and warm-ups must not rewrite plans or future defaults.
+          if (isolated) return { activeWorkout: nextActiveWorkout };
 
           // Update remembered exercise defaults
           const currentDef = s.exerciseDefaults[exerciseId];
@@ -558,6 +576,8 @@ export const usePulse = create<PulseState>()(
       completeSet: (exerciseId, setId) =>
         set((s) => {
           if (!s.activeWorkout) return s;
+          const selected = s.activeWorkout.exercises.find(e => e.exerciseId === exerciseId)?.sets.find(st => st.id === setId);
+          if (!selected || (cardioExercise(exerciseId) && !hasCardioData(selected))) return s;
           const { updatedWorkout } = applySetCompletionToWorkout(
             s.activeWorkout,
             exerciseId,
@@ -588,6 +608,7 @@ export const usePulse = create<PulseState>()(
           for (const we of aw.exercises) {
             const inc = we.sets.find((st) => !st.completed);
             if (inc) {
+              if (cardioExercise(we.exerciseId) && !hasCardioData(inc)) return s;
               targetExId = we.exerciseId;
               targetSetId = inc.id;
               break;
@@ -1021,6 +1042,7 @@ export const usePulse = create<PulseState>()(
             favorites: [],
             friends: [],
             manualPRs: [],
+            coaching: {},
             exerciseDefaults: {},
             activeWorkout: null,
             profile: null,
@@ -1042,6 +1064,7 @@ export const usePulse = create<PulseState>()(
           favorites: [],
           friends: [],
           manualPRs: [],
+          coaching: {},
           exerciseDefaults: {},
           activeWorkout: null,
           onboarded: false,
@@ -1064,6 +1087,7 @@ export const usePulse = create<PulseState>()(
         favorites: s.favorites,
         friends: s.friends,
         manualPRs: s.manualPRs,
+        coaching: s.coaching,
         exerciseDefaults: s.exerciseDefaults,
         activeWorkout: s.activeWorkout,
         autoRestTimer: s.autoRestTimer,

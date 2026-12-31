@@ -1,3 +1,4 @@
+import { cardioSummary, hasCardioData, loadStep } from '../lib/coaching';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
@@ -25,11 +26,13 @@ export default function GymModeScreen() {
   const finishWorkout = usePulse((s) => s.finishWorkout);
   const weightUnit = usePulse((s) => s.weightUnit);
   const isCompletingRef = useRef(false);
+  const [completing, setCompleting] = useState(false);
   const [weight, setWeight] = useState(() => getBarWeight(weightUnit));
   const [reps, setReps] = useState(10);
   const [restLeft, setRestLeft] = useState(0);
   const now = useNow(1000);
 
+  const coaching = usePulse(s => s.coaching);
   const workout = activeWorkout;
   const currentEx = workout?.exercises.find((we) => we.sets.some((s) => !s.completed));
   const currentSet = currentEx?.sets.find((s) => !s.completed);
@@ -72,7 +75,7 @@ export default function GymModeScreen() {
     return () => clearTimeout(t);
   }, [restLeft, now]);
 
-  if (isCompletingRef.current) {
+  if (completing) {
     return <View style={styles.root} />;
   }
 
@@ -95,7 +98,9 @@ export default function GymModeScreen() {
   const doneCount = workout.exercises.reduce((s, we) => s + we.sets.filter((x) => x.completed).length, 0);
   const totalCount = workout.exercises.reduce((s, we) => s + we.sets.length, 0);
 
-  const weightStep = getWeightStep(weightUnit);
+  const weightStep = loadStep(ex.id, weightUnit, coaching) ?? getWeightStep(weightUnit);
+  const cardio = ex.movement === 'Cardio';
+  const editCardio = () => router.push(`/workout/${workout.id}/log?exercise=${ex.id}&set=${currentSet.id}` as never);
 
   const complete = () => {
     if (isCompletingRef.current) return;
@@ -103,8 +108,8 @@ export default function GymModeScreen() {
       toast('Resume workout to complete sets');
       return;
     }
-    const savedWeightKg = fromUserWeight(weight, weightUnit);
-    patchSet(ex.id, currentSet.id, { weightKg: savedWeightKg, reps });
+    if (cardio && !hasCardioData(currentSet)) return editCardio();
+    if (!cardio) patchSet(ex.id, currentSet.id, { weightKg: fromUserWeight(weight, weightUnit), reps });
     completeSet(ex.id, currentSet.id);
 
     // Check if this was the last remaining incomplete set
@@ -114,6 +119,7 @@ export default function GymModeScreen() {
 
     if (otherIncomplete.length === 0) {
       isCompletingRef.current = true;
+      setCompleting(true);
       dismissActiveWorkoutNotification();
       const finished = finishWorkout();
       if (finished) {
@@ -122,6 +128,7 @@ export default function GymModeScreen() {
         return;
       }
       isCompletingRef.current = false;
+      setCompleting(false);
     }
 
     setRestLeft(60);
@@ -155,15 +162,19 @@ export default function GymModeScreen() {
           {ex.name}
         </T>
         <T variant="small" dim style={{ marginTop: 4 }}>
-          Set {currentSet.setIndex} of {currentEx.sets.length} · {currentEx.targetReps} reps · {ex.equipment}
+          Set {currentSet.setIndex} of {currentEx.sets.length} · {cardio ? 'Cardio' : `${currentEx.targetReps} reps · ${ex.equipment}`}
         </T>
       </View>
       </MotionReveal>
 
-      {/* big numbers */}
+      {cardio ? (
+        <Pressable accessibilityRole="button" style={styles.numbers} onPress={editCardio}>
+          <T variant="h2" accent>{cardioSummary(currentSet)}</T>
+        </Pressable>
+      ) : (
       <View style={styles.numbers}>
         <View style={styles.numberCol}>
-          <Pressable onPress={() => setWeight((w) => Math.max(0, Math.round((w + weightStep) * 10) / 10))} style={styles.bigBtn}>
+          <Pressable onPress={() => setWeight((w) => Math.max(0, Math.round((w + weightStep) * 100) / 100))} style={styles.bigBtn}>
             <Ionicons name="add" size={34} color={colors.text} />
           </Pressable>
           <View style={{ alignItems: 'center', marginVertical: spacing.sm }}>
@@ -174,7 +185,7 @@ export default function GymModeScreen() {
               {weightUnit}
             </T>
           </View>
-          <Pressable onPress={() => setWeight((w) => Math.max(0, Math.round((w - weightStep) * 10) / 10))} style={styles.bigBtn}>
+          <Pressable onPress={() => setWeight((w) => Math.max(0, Math.round((w - weightStep) * 100) / 100))} style={styles.bigBtn}>
             <Ionicons name="remove" size={34} color={colors.text} />
           </Pressable>
         </View>
@@ -199,6 +210,7 @@ export default function GymModeScreen() {
         </View>
       </View>
 
+      )}
       {/* rest timer */}
       {restLeft > 0 ? (
         <View style={[styles.restBanner, { borderColor: `${colors.accent}4D` }]}>
@@ -217,7 +229,7 @@ export default function GymModeScreen() {
         <LinearGradient colors={[...gradients.accent]} style={StyleSheet.absoluteFill} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} />
         <Ionicons name="checkmark" size={26} color={colors.bg} />
         <T variant="h2" style={{ color: colors.bg }}>
-          Complete Set
+          {cardio && !hasCardioData(currentSet) ? 'Log cardio' : 'Complete Set'}
         </T>
       </Pressable>
       </MotionReveal>

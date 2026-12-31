@@ -273,6 +273,7 @@ export interface WorkoutStats {
   calories: number;
   muscles: MuscleGroup[];
   distanceKm: number;
+  durationSec: number;
 }
 
 export interface PR {

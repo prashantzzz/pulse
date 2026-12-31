@@ -40,7 +40,7 @@ export function animateLayout(duration = 240) {
  * Custom hook providing smooth rotation and fade/slide interpolations for accordions.
  */
 export function useAccordionAnimation(isOpen: boolean, duration = 220) {
-  const anim = useRef(new Animated.Value(isOpen ? 1 : 0)).current;
+  const anim = useAnimatedValue(isOpen ? 1 : 0);
 
   useEffect(() => {
     Animated.timing(anim, {

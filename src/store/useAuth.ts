@@ -145,11 +145,14 @@ export const useAuth = create<AuthState>((set, get) => ({
       const user = session?.user ?? null;
 
       if (event === 'SIGNED_IN' && user) {
-        const alreadyAuth = get().isAuthenticated && get().user?.id === user.id && !get().isVerifyingUser;
+        const alreadyAuth = get().isAuthenticated && get().user?.id === user.id;
 
         if (alreadyAuth) {
+          // A token refresh or a second SIGNED_IN for this session must not
+          // restart the login loader or run the same initial pull twice.
+          const refreshing = get().session?.access_token !== session?.access_token;
           set({ session, user });
-          syncUserDataFromCloud(user.id).catch(() => {});
+          if (refreshing && !get().isVerifyingUser) syncUserDataFromCloud(user.id).catch(() => {});
           return;
         }
 
@@ -178,11 +181,11 @@ export const useAuth = create<AuthState>((set, get) => ({
             syncUserDataFromCloud(user.id),
             new Promise((resolve) => setTimeout(resolve, 6000)),
           ]);
-          await flushOfflineSyncQueue().catch(() => {});
+          if (get().user?.id === user.id) flushOfflineSyncQueue().catch(() => {});
         } catch (err) {
           console.warn('Error syncing cloud user on SIGNED_IN:', err);
         } finally {
-          set({ isVerifyingUser: false, isInitialized: true });
+          if (get().user?.id === user.id) set({ isVerifyingUser: false, isInitialized: true });
         }
       } else if (event === 'SIGNED_OUT') {
         // Preserve the signing-out user's routine in the local per-user backup

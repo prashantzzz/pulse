@@ -154,7 +154,7 @@ export default function ExerciseDetailScreen() {
                     {exercise.name} may be plateauing.
                   </T>
                   <T variant="small" dim style={{ fontSize: 12, marginTop: 1 }}>
-                    Same load across your recent sessions. Try increasing reps before increasing weight.
+                    Estimated strength has changed little across four sessions. Compare reps and effort before adjusting the load.
                   </T>
                 </View>
               </Row>

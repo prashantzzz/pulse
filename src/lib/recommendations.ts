@@ -2,7 +2,7 @@
  * Pure Recommendation & Goal Modifier Engine
  *
  * Responsibilities:
- * 1. Base template selection via 3x3 matrix (Experience x Days/Week) with safe fallbacks.
+ * 1. Template selection by experience, availability, equipment and preferences.
  * 2. Commutative (order-independent) evaluation of user onboarding goals (0 to 2 goals).
  * 3. Immutable goal modifiers that adjust compound rep ranges without mutating global templates.
  * 4. Distinct cardio & endurance guidance cards separated from the resistance WorkoutPlan.
@@ -10,6 +10,7 @@
  */
 
 import { PROGRAM_TEMPLATES, type ProgramTemplate, type TemplateDay } from '../data/templates';
+import { EXERCISE_MAP } from '../data/exercises';
 import type { Difficulty } from '../types';
 
 export type CanonicalGoal = 'muscle' | 'strength' | 'fat_loss' | 'endurance' | 'health';
@@ -53,9 +54,12 @@ export interface RecommendationInput {
   frequencyPerWeek?: number | null;
   goals?: string[] | null;
   goal?: string[] | null;
+  equipment?: string[] | null;
+  style?: string[] | null;
 }
 
 export interface RecommendationResult {
+  matchNote?: string;
   baseTemplate: ProgramTemplate;
   modifiedTemplate: ProgramTemplate;
   goalProfile: GoalProfile;
@@ -106,9 +110,10 @@ export function normalizeExperience(experience: string | undefined | null): Diff
 }
 
 /**
- * Normalizes raw days/week input into 3 | 4 | 5 with fallback to 3.
+ * Normalizes raw days/week input into 2–6 days with fallback to 3.
  */
-export function normalizeDaysPerWeek(days: number | undefined | null): 3 | 4 | 5 {
+export function normalizeDaysPerWeek(days: number | undefined | null): ProgramTemplate['daysPerWeek'] {
+  if (days === 2 || days === 6) return days;
   if (days === null || days === undefined || Number.isNaN(days)) return 3;
   if (days <= 3) return 3;
   if (days === 4) return 4;
@@ -116,14 +121,15 @@ export function normalizeDaysPerWeek(days: number | undefined | null): 3 | 4 | 5
 }
 
 /**
- * Deterministic selection of one of the 9 base resistance templates (3x3 matrix).
+ * Preserve the original base split for each level and frequency.
  */
 export function selectBaseTemplate(
   experienceLevel?: Difficulty | string | null,
   daysPerWeek?: number | null,
 ): ProgramTemplate {
   const exp = normalizeExperience(experienceLevel);
-  const days = normalizeDaysPerWeek(daysPerWeek);
+  const requested = normalizeDaysPerWeek(daysPerWeek);
+  const days = requested === 6 && exp !== 'Advanced' ? 5 : requested;
 
   const matched = PROGRAM_TEMPLATES.find(
     (t) => t.experience === exp && t.daysPerWeek === days,
@@ -588,17 +594,58 @@ export function applyGoalModifiers(
  * Main Pure Recommendation Function.
  *
  * Combines:
- * 1. Base template from 3x3 matrix
+ * 1. Base template by experience and schedule
  * 2. Commutative goal profile
  * 3. Goal-modified clone of template
  * 4. Separate cardio guidance & coaching tips
  */
+function matchProgram(base: ProgramTemplate, input: RecommendationInput) {
+  const gear = new Set(input.equipment);
+  const styles = input.style ?? [];
+  const short = styles.includes('Short sessions');
+  const levels = ['Beginner', 'Intermediate', 'Advanced'];
+  const missing = (t: ProgramTemplate) => {
+    if (!gear.size || gear.has('Full gym')) return [];
+    const needs = t.days.flatMap(day => day.exercises.map(e => EXERCISE_MAP[e.exerciseId].equipment));
+    return [...new Set(needs.filter(item => !gear.has(item)))];
+  };
+  const candidates = PROGRAM_TEMPLATES.filter(t =>
+    levels.indexOf(t.experience) <= levels.indexOf(base.experience) && t.daysPerWeek <= base.daysPerWeek);
+  const score = (t: ProgramTemplate) => {
+    const preference = (short && t.focus === 'Short sessions') ||
+      (styles.includes('Cardio + Lifting') && t.focus === 'Conditioning') ||
+      (styles.includes('Glutes') && t.focus === 'Glutes') ||
+      (styles.includes('Strength') && t.focus === 'Strength');
+    return -1000 * missing(t).length + (preference ? 100 : 0) + t.daysPerWeek * 10 +
+      (t.experience === base.experience ? 3 : 0) + (t.id === base.id ? 1 : 0);
+  };
+  let best = base;
+  let bestScore = score(base);
+  for (const candidate of candidates) {
+    const value = score(candidate);
+    if (value > bestScore) {
+      best = candidate;
+      bestScore = value;
+    }
+  }
+  const notes: string[] = [];
+  const extra = missing(best);
+  if (extra.length) notes.push('No exact equipment match. Also requires ' + extra.join(', ') + '.');
+  if (short && best.focus !== 'Short sessions') notes.push('Allow more than 30 minutes for this plan.');
+  if (best.daysPerWeek < base.daysPerWeek) notes.push('Uses ' + best.daysPerWeek + ' of your available days.');
+  if (best.id === 'hybrid-3day') notes.push('Includes one bike day.');
+  if (best.id === 'advanced-2day') notes.push('Requires a rack, plates and bench.');
+  if (best.id === 'bodyweight-3day') notes.push('Requires a pull-up bar.');
+  if (best.id === 'dumbbell-3day') notes.push('Requires a bench.');
+  return { baseTemplate: best, matchNote: notes.join(' ') || undefined };
+}
+
 export function recommendTemplate(input: RecommendationInput): RecommendationResult {
   const exp = input.experience ?? input.experienceLevel;
   const days = input.frequencyPerWeek ?? input.daysPerWeek;
   const goals = input.goal ?? input.goals;
 
-  const baseTemplate = selectBaseTemplate(exp, days);
+  const { baseTemplate, matchNote } = matchProgram(selectBaseTemplate(exp, days), input);
   const goalProfile = getGoalProfile(goals, baseTemplate.experience);
   const modifiedTemplate = applyGoalModifiers(baseTemplate, goalProfile);
 
@@ -618,6 +665,7 @@ export function recommendTemplate(input: RecommendationInput): RecommendationRes
 
   return {
     baseTemplate,
+    matchNote,
     modifiedTemplate,
     goalProfile,
     emphasisTitle: goalProfile.emphasisTitle,

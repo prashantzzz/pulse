@@ -29,7 +29,7 @@ export function lbsToKg(lbs: number): number {
 export function toUserWeight(weightKg: number | null | undefined, unit: 'kg' | 'lbs' = 'kg'): number {
   if (weightKg == null) return 0;
   const raw = unit === 'lbs' ? kgToLbs(weightKg) : weightKg;
-  return Math.round(raw * 10) / 10;
+  return unit === 'kg' && Number.isInteger(raw * 4) ? raw : Math.round(raw * 10) / 10;
 }
 
 /**
@@ -41,7 +41,7 @@ export function fromUserWeight(weight: number, unit: 'kg' | 'lbs' = 'kg'): numbe
   if (unit === 'lbs') {
     return Math.round(lbsToKg(weight) * 100) / 100;
   }
-  return Math.round(weight * 10) / 10;
+  return Number.isInteger(weight * 4) ? weight : Math.round(weight * 10) / 10;
 }
 
 /**
@@ -61,6 +61,7 @@ export function toUserVolume(volumeKg: number, unit: 'kg' | 'lbs' = 'kg'): numbe
  */
 export function formatWeight(n: number | null | undefined, _unit?: 'kg' | 'lbs'): string {
   if (n == null) return '—';
+  if (Number.isInteger(n * 4)) return String(n);
   const rounded = Math.round(n * 10) / 10;
   return rounded % 1 === 0 ? `${rounded}` : rounded.toFixed(1);
 }

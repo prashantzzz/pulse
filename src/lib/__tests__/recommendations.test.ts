@@ -36,7 +36,7 @@ describe('Recommendations & Goal Modifiers Engine', () => {
 
       // Clamping days (<= 3 -> 3, >= 5 -> 5)
       expect(selectBaseTemplate('Intermediate', 1).id).toBe('intermediate-3day');
-      expect(selectBaseTemplate('Intermediate', 2).id).toBe('intermediate-3day');
+      expect(selectBaseTemplate('Intermediate', 2).id).toBe('intermediate-2day');
       expect(selectBaseTemplate('Intermediate', 6).id).toBe('intermediate-5day');
       expect(selectBaseTemplate('Intermediate', 7).id).toBe('intermediate-5day');
 

@@ -1,3 +1,4 @@
+import { newPlanExercise } from '../lib/plan-exercise';
 import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -38,6 +39,7 @@ interface DraftExercise {
   targetWeightKg?: number | null;
 }
 
+const TIME_PRESETS = ['5 min', '10 min', '15 min', '20-30 min', '30 min', '45 min', '60 min'];
 const REP_PRESETS = ['4-6', '6-10', '8-12', '10-15', '12-20'];
 
 /** Drops any repeated exercise ids, keeping the first occurrence. */
@@ -93,12 +95,7 @@ export default function BuilderScreen() {
     }
     if (add && EXERCISE_MAP[add]) {
       const def = usePulse.getState().exerciseDefaults[add];
-      return [{
-        exerciseId: add,
-        sets: 3,
-        targetReps: def?.reps != null ? String(def.reps) : '8-12',
-        targetWeightKg: def?.weightKg ?? null,
-      }];
+      return [newPlanExercise(add, def)];
     }
     return [];
   });
@@ -234,12 +231,7 @@ export default function BuilderScreen() {
         if (prev.some((d) => d.exerciseId === exerciseId)) return prev;
         return [
           ...prev,
-          {
-            exerciseId,
-            sets: 3,
-            targetReps: def?.reps != null ? String(def.reps) : '8-12',
-            targetWeightKg: def?.weightKg ?? null,
-          },
+          newPlanExercise(exerciseId, def),
         ];
       });
       toast('Exercise added to workout');
@@ -336,6 +328,7 @@ export default function BuilderScreen() {
   };
 
   const editingDraft = editingIndex != null ? drafts[editingIndex] : undefined;
+  const editingCardio = editingDraft && EXERCISE_MAP[editingDraft.exerciseId]?.movement === 'Cardio';
   const swapEx = swapIndex != null ? EXERCISE_MAP[drafts[swapIndex]?.exerciseId] : undefined;
   const swapCandidates = useMemo(() => {
     if (swapIndex == null || !swapEx) return [];
@@ -483,7 +476,7 @@ export default function BuilderScreen() {
                           <Row gap={6} align="center">
                             <View style={styles.setsPill}>
                               <T variant="micro" accent style={{ fontWeight: '700' }}>
-                                {d.sets} sets × {d.targetReps} reps{d.targetWeightKg != null ? ` · ${formatUserWeightWithUnit(d.targetWeightKg, weightUnit)}` : ''}
+                                {d.sets} sets × {d.targetReps}{d.targetReps?.endsWith(' min') ? '' : ' reps'}{d.targetWeightKg != null ? ` · ${formatUserWeightWithUnit(d.targetWeightKg, weightUnit)}` : ''}
                               </T>
                               <Ionicons name="pencil" size={10} color={colors.accent} style={{ marginLeft: 3 }} />
                             </View>
@@ -730,7 +723,7 @@ export default function BuilderScreen() {
               />
             </Row>
 
-            <Row align="space-between" style={{ paddingVertical: 4 }}>
+            {!editingCardio && <Row align="space-between" style={{ paddingVertical: 4 }}>
               <View>
                 <T variant="bodySemi">Target Weight</T>
                 <T variant="micro" dim>
@@ -750,14 +743,14 @@ export default function BuilderScreen() {
                 decimals={weightUnit === 'lbs' ? 0 : 1}
                 size="md"
               />
-            </Row>
+            </Row>}
 
             <View>
               <T variant="label" dim style={{ marginBottom: 8 }}>
-                TARGET REPETITIONS PRESETS
+                {editingCardio ? 'TARGET DURATION' : 'TARGET REPETITIONS PRESETS'}
               </T>
               <Row gap={8} wrap>
-                {REP_PRESETS.map((r) => (
+                {(editingCardio ? TIME_PRESETS : REP_PRESETS).map((r) => (
                   <Pressable
                     key={r}
                     onPress={() =>
@@ -777,7 +770,7 @@ export default function BuilderScreen() {
                       style={{
                         color: editingDraft.targetReps === r ? colors.bg : colors.textDim,
                       }}>
-                      {r} reps
+                      {r}{editingCardio ? '' : ' reps'}
                     </T>
                   </Pressable>
                 ))}
@@ -819,7 +812,10 @@ export default function BuilderScreen() {
                   }
                   setDrafts((prev) =>
                     prev.map((d, i) =>
-                      i === swapIndex ? { ...d, exerciseId: alt.id } : d,
+                      i !== swapIndex ? d :
+                        (EXERCISE_MAP[d.exerciseId]?.movement === 'Cardio') === (alt.movement === 'Cardio')
+                          ? { ...d, exerciseId: alt.id }
+                          : newPlanExercise(alt.id, exerciseDefaults[alt.id]),
                     ),
                   );
                 }

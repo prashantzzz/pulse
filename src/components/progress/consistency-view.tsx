@@ -5,21 +5,12 @@ import { CalendarHeatmap, type HeatDay } from '../heatmap';
 import { ProgressRing } from '../ring';
 import { T } from '../Text';
 import { Card, Icon, ProgressBar, Row } from '../ui';
-import { consistencyPct, currentStreak, dayKey, longestStreak, sessionsPerWeek, workoutDayKeys } from '../../lib/stats';
+import { consistencyPct, currentStreak, dayKey, longestStreak, frequencyAdherence, safeTs, workoutStats, workoutsInLastDays, workoutDayKeys } from '../../lib/stats';
 import { toUserVolume } from '../../lib/units';
 import { usePulse } from '../../store/useStore';
 import { colors, spacing } from '../../theme';
 import type { Workout } from '../../types';
-import { SummaryCard, TF_LABELS, TimeframeChips, type ProgressTimeframe } from './shared';
-
-const CONSISTENCY_TIMEFRAMES: ProgressTimeframe[] = ['1M', '3M', '6M', '1Y'];
-
-const TF_HEAT_WEEKS: Record<string, number> = {
-  '1M': 4,
-  '3M': 12,
-  '6M': 26,
-  '1Y': 52,
-};
+import { SummaryCard, TF_DAYS, TF_LABELS, TimeframeChips, type ProgressTimeframe } from './shared';
 
 /**
  * Consistency tab: streak stats plus a GitHub-style training heatmap where the
@@ -39,22 +30,16 @@ export function ConsistencyView({
   const weightUnit = usePulse((s) => s.weightUnit);
   const [localTf, setLocalTf] = useState<ProgressTimeframe>('3M');
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
-  const rawTf = tf ?? localTf;
-  const activeTf: ProgressTimeframe = rawTf === '7D' ? '1M' : rawTf;
+  const activeTf = tf ?? localTf;
   const handleTfChange = onTimeframeChange ?? setLocalTf;
-
-  const heatWeeks = TF_HEAT_WEEKS[activeTf] ?? 12;
-
-  // Track completed sessions and volume per day
-  const keys = workoutDayKeys(workouts);
+  const target = usePulse(s => s.profile?.frequencyPerWeek);
+  const period = TF_DAYS[activeTf];
+  const range = workoutsInLastDays(workouts, period);
+  const keys = workoutDayKeys(range);
   const dayWorkouts = new Map<string, { titles: string[]; volumeKg: number }>();
-  for (const w of workouts) {
-    const d = new Date(w.startTime);
-    const k = dayKey(d);
-    const exVol = w.exercises.reduce(
-      (s, we) => s + we.sets.filter((x) => x.completed).reduce((a, st) => a + (st.weightKg ?? 0) * (st.reps ?? 0), 0),
-      0,
-    );
+  for (const w of range) {
+    const k = dayKey(new Date(safeTs(w)));
+    const exVol = workoutStats(w).volumeKg;
     const cur = dayWorkouts.get(k) ?? { titles: [], volumeKg: 0 };
     if (!cur.titles.includes(w.title)) cur.titles.push(w.title);
     cur.volumeKg += exVol;
@@ -65,6 +50,7 @@ export function ConsistencyView({
   const weeksGrid: HeatDay[][] = [];
   const now = new Date();
   const dayOfWeek = (now.getDay() + 6) % 7; // Mon=0 .. Sun=6
+  const heatWeeks = Math.ceil((period + 6 - dayOfWeek) / 7);
   const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - dayOfWeek);
 
   for (let wi = heatWeeks - 1; wi >= 0; wi -= 1) {
@@ -95,10 +81,10 @@ export function ConsistencyView({
       <Row gap={spacing.sm}>
         <SummaryCard label="Current streak" value={`${currentStreak(workouts)}d`} accent icon="flame" flex1 />
         <SummaryCard label="Longest" value={`${longestStreak(workouts)}d`} icon="trophy" flex1 />
-        <SummaryCard label="Sessions/wk" value={`${sessionsPerWeek(workouts)}`} icon="calendar" flex1 />
+        <SummaryCard label="Sessions/wk" value={`${(range.length * 7 / period).toFixed(1)}`} icon="calendar" flex1 />
       </Row>
 
-      <TimeframeChips tf={activeTf} onChange={handleTfChange} options={CONSISTENCY_TIMEFRAMES} />
+      <TimeframeChips tf={activeTf} onChange={handleTfChange} />
 
       <Card style={{ padding: spacing.lg }}>
         <Row align="space-between">
@@ -108,7 +94,7 @@ export function ConsistencyView({
           </T>
         </Row>
         <T variant="small" dim style={{ fontSize: 12, marginTop: 2, marginBottom: spacing.md }}>
-          Last {heatWeeks} weeks · Tap any block to inspect details
+          {keys.size} training days · Tap a day for details
         </T>
         <View style={{ overflow: 'hidden' }}>
           <CalendarHeatmap
@@ -183,6 +169,11 @@ export function ConsistencyView({
             </T>
           </ProgressRing>
         </Row>
+        {!!target && (
+          <T variant="small" dim style={{ marginTop: spacing.md }}>
+            Weekly goal · {frequencyAdherence(workouts, target)}% over 4 weeks at {target} sessions/week
+          </T>
+        )}
         <ProgressBar value={score} height={8} style={{ marginTop: spacing.md }} />
       </Card>
     </>

@@ -1,3 +1,4 @@
+import { cardioSummary, hasCardioData, highLoad, learn, loadStep, parseCardio, readiness, recoveryLoad, setIncrement } from '../../../lib/coaching';
 import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -8,7 +9,7 @@ import { BottomSheet, Stepper, toast } from '../../../components/misc';
 import { Button, Card, Icon, Row, Screen, ScreenHeader } from '../../../components/ui';
 import { EXERCISE_MAP } from '../../../data/exercises';
 import { platesForTarget } from '../../../lib/plates';
-import { previousSet, warmupSets, exerciseInvolvesWeights } from '../../../lib/stats';
+import { progressionTarget, safeTs, workoutDayAge, previousSet, warmupSets, exerciseInvolvesWeights } from '../../../lib/stats';
 import { toUserWeight, fromUserWeight, formatWeightWithUnit, getBarWeight, getWeightStep, WeightUnit } from '../../../lib/units';
 import { usePulse } from '../../../store/useStore';
 import { colors, layout, radius, spacing, useAccent } from '../../../theme';
@@ -22,15 +23,24 @@ export default function LogSetScreen() {
   const { id, exercise, set } = useLocalSearchParams<{ id: string; exercise: string; set: string }>();
   const router = useRouter();
   const activeWorkout = usePulse((s) => s.activeWorkout);
+  const experience = usePulse(s => s.profile?.experience);
   const workouts = usePulse((s) => s.workouts);
   const patchSet = usePulse((s) => s.patchSet);
   const exerciseDefaults = usePulse((s) => s.exerciseDefaults);
   const weightUnit = usePulse((s) => s.weightUnit);
 
+  const coaching = usePulse(s => s.coaching);
+  const updateCoaching = usePulse(s => s.updateCoaching);
   const workout = activeWorkout;
   const we = workout?.exercises.find((x) => x.exerciseId === exercise);
   const current = we?.sets.find((s) => s.id === set);
   const ex = exercise ? EXERCISE_MAP[exercise] : undefined;
+  const cardio = ex?.movement === 'Cardio';
+  const [distance, setDistance] = useState(String(current?.distanceKm ?? ''));
+  const [minutes, setMinutes] = useState(current?.durationSec ? String(Math.floor(current.durationSec / 60)) : '');
+  const [seconds, setSeconds] = useState(current?.durationSec ? String(current.durationSec % 60) : '');
+  const [count, setCount] = useState(String(current?.reps ?? ''));
+  const cardioValues = parseCardio(distance, minutes, seconds, count);
   const isBodyweight = !exerciseInvolvesWeights(exercise ?? '');
   const remembered = exercise ? exerciseDefaults?.[exercise] : undefined;
 
@@ -39,6 +49,9 @@ export default function LogSetScreen() {
   const [reps, setReps] = useState<number>(
     current?.reps ?? remembered?.reps ?? previousSet(workouts, exercise ?? '', current?.setIndex ?? 1)?.reps ?? 10,
   );
+  const [setOnly, setSetOnly] = useState(false);
+  const [applied, setApplied] = useState<{ kg: number; reps: number } | null>(null);
+  const [setType, setSetType] = useState(current?.setType ?? 'working');
   const [rpe, setRpe] = useState<number | null>(current?.rpe ?? null);
   const [notes, setNotes] = useState(() => (current?.notes ?? '').slice(0, NOTES_MAX_LENGTH));
   const [platesOpen, setPlatesOpen] = useState(false);
@@ -91,18 +104,38 @@ export default function LogSetScreen() {
     };
   }, [scrollNotesIntoView]);
 
+  const saveCardio = () => {
+    if (!current || !ex || !cardioValues || !hasCardioData(cardioValues)) return false;
+    patchSet(ex.id, current.id, {
+      ...cardioValues, rpe, notes: notes.trim().slice(0, NOTES_MAX_LENGTH) || null,
+      setType: current.setType === 'working' ? 'cardio' : current.setType,
+    }, true);
+    return true;
+  };
+
+  const accepted = applied && setType === 'working' && applied.reps === reps &&
+    toUserWeight(applied.kg, weightUnit) === weight;
+  const savedLoad = accepted ? applied.kg
+    : current?.weightKg != null && toUserWeight(current.weightKg, weightUnit) === weight
+    ? current.weightKg : fromUserWeight(weight, weightUnit);
   const handleBack = () => {
-    const savedWeightKg = fromUserWeight(weight, weightUnit);
+    const savedWeightKg = savedLoad;
     const normalizedNotes = notes.trim().slice(0, NOTES_MAX_LENGTH) || null;
     const hasChanges =
       current &&
       ex &&
-      (savedWeightKg !== current.weightKg ||
+      (setType !== current.setType || savedWeightKg !== current.weightKg ||
         reps !== current.reps ||
         (rpe ?? null) !== (current.rpe ?? null) ||
         normalizedNotes !== (current.notes ?? null));
-    if (current && ex && hasChanges) {
-      patchSet(ex.id, current.id, { weightKg: savedWeightKg, reps, rpe, notes: normalizedNotes });
+    if (cardio) {
+      if (!saveCardio() && (distance || minutes || seconds || count)) {
+        toast('Check the cardio values or clear the fields to go back');
+        return;
+      }
+    } else if (current && ex && hasChanges) {
+      if (accepted) updateCoaching(c => learn(c, 'overload', 1));
+      patchSet(ex.id, current.id, { weightKg: savedWeightKg, reps, rpe, notes: normalizedNotes, setType }, setOnly);
     }
     if (router.canGoBack()) {
       router.back();
@@ -140,14 +173,22 @@ export default function LogSetScreen() {
   const totalInExercise = we.sets.length;
   const prev = previousSet(workouts, ex.id, current.setIndex);
   const prevUserWeight = prev?.weightKg != null && prev.weightKg > 0 ? toUserWeight(prev.weightKg, weightUnit) : null;
-  const weightStep = getWeightStep(weightUnit);
-  const suggestion =
-    prevUserWeight != null && prevUserWeight > 0 && prev?.reps != null && ex.movement !== 'Cardio'
-      ? prevUserWeight + weightStep
-      : null;
-  const suggestionReps = ex.repRange.match(/(\d+)\s*[-–]\s*(\d+)/);
-  const suggestedRepLow = suggestionReps ? Number(suggestionReps[1]) : 8;
-  const suggestedRepHigh = suggestionReps ? Number(suggestionReps[2]) : 12;
+  const equipmentStep = loadStep(ex.id, weightUnit, coaching);
+  const weightStep = equipmentStep ?? getWeightStep(weightUnit);
+  const precision = Number.isInteger(weightStep * 10) && Number.isInteger(weight * 10) ? 1 : 2;
+  const lastSession = workouts.reduce<typeof workouts[number] | null>((latest, w) => {
+    if (latest && safeTs(latest) >= safeTs(w)) return latest;
+    return w.exercises.some(e => e.exerciseId === ex.id) ? w : latest;
+  }, null);
+  const previous = lastSession?.exercises.find(e => e.exerciseId === ex.id);
+  const lastCardio = previous?.sets.find(s => s.completed && s.setIndex === current.setIndex)
+    ?? previous?.sets.find(s => s.completed);
+  const now = new Date().getTime();
+  const suggestion = !cardio && lastSession && previous && previous.targetReps === we.targetReps &&
+    !current.completed && setType === 'working' &&
+    workoutDayAge(lastSession) > 0 && workoutDayAge(lastSession) <= 14
+    && readiness(coaching, now) === 'usual' && !highLoad(recoveryLoad(workouts, now), ex.id)
+    ? progressionTarget(previous, weightUnit, experience, coaching) : null;
 
   // Return to the running workout screen. Popping preserves the existing
   // workout route (and its unsaved-workout guard); the replace fallback only
@@ -163,9 +204,19 @@ export default function LogSetScreen() {
   // Save kg/reps/rpe/notes without marking the set as completed — useful for
   // pre-setting weight before starting the set or adjusting values mid-session.
   const saveOnly = () => {
-    const savedWeightKg = fromUserWeight(weight, weightUnit);
+    if (cardio) {
+      if (!saveCardio()) {
+        toast('Enter a distance, time or rep count. Seconds must be below 60.');
+        return;
+      }
+      hapticsLight();
+      exitToWorkout();
+      return;
+    }
+    const savedWeightKg = savedLoad;
     const normalizedNotes = notes.trim().slice(0, NOTES_MAX_LENGTH) || null;
-    patchSet(ex.id, current.id, { weightKg: savedWeightKg, reps, rpe, notes: normalizedNotes });
+    if (accepted) updateCoaching(c => learn(c, 'overload', 1));
+    patchSet(ex.id, current.id, { weightKg: savedWeightKg, reps, rpe, notes: normalizedNotes, setType }, setOnly);
     hapticsLight();
     toast('Values saved to workout');
     exitToWorkout();
@@ -202,7 +253,7 @@ export default function LogSetScreen() {
                   <View style={{ flex: 1 }}>
                     <T variant="h3">{ex.name}</T>
                     <T variant="small" dim style={{ fontSize: 12 }}>
-                      {ex.equipment} · {we.targetReps} target reps
+                      {cardio ? (we.targetReps?.endsWith(' min') ? `Cardio · Target ${we.targetReps}` : 'Cardio · Distance, time or reps') : `${ex.equipment} · ${we.targetReps} target reps`}
                     </T>
                   </View>
                 </Row>
@@ -212,7 +263,7 @@ export default function LogSetScreen() {
           </Pressable>
 
           {/* last time — compact, same canonical exercise */}
-          {prev ? (
+          {!cardio && prev ? (
             <Card style={{ marginTop: spacing.md, padding: spacing.md }}>
               <Row gap={10} align="flex-start">
                 <View style={styles.bulb}>
@@ -225,16 +276,50 @@ export default function LogSetScreen() {
                   <T variant="bodySemi" style={{ marginTop: 2 }}>
                     {!isBodyweight && prevUserWeight != null && prevUserWeight > 0 ? `${formatWeightWithUnit(prevUserWeight, weightUnit)} × ${prev.reps}` : `${prev.reps} reps`}
                   </T>
-                  {suggestion ? (
-                    <T variant="smallMedium" accent style={{ marginTop: 4 }}>
-                      Try {formatWeightWithUnit(suggestion, weightUnit)} × {suggestedRepLow}–{suggestedRepHigh} today
-                    </T>
+                  {suggestion && (suggestion.raise || suggestion.reps > (prev.reps ?? 0)) ? (
+                    <Pressable accessibilityRole="button" onPress={() => {
+                      setSetOnly(true);
+                      setWeight(toUserWeight(suggestion.next, weightUnit));
+                      setApplied({ kg: suggestion.next, reps: suggestion.reps });
+                      setReps(suggestion.reps);
+                    }}>
+                      <T variant="smallMedium" accent style={{ marginTop: 4 }}>
+                        Use {formatWeightWithUnit(toUserWeight(suggestion.next, weightUnit), weightUnit)} × {suggestion.reps} for this set
+                      </T>
+                    </Pressable>
                   ) : null}
                 </View>
               </Row>
             </Card>
           ) : null}
 
+          {cardio ? (
+            <Card style={{ marginTop: spacing.md, padding: spacing.lg, gap: spacing.md }}>
+              <T variant="h3">Cardio interval</T>
+              {lastCardio && <T variant="small" dim>Last time · {cardioSummary(lastCardio)}</T>}
+              {([
+                ['Distance (km)', distance, setDistance],
+                ['Minutes', minutes, setMinutes],
+                ['Seconds (0–59)', seconds, setSeconds],
+                ['Reps (optional)', count, setCount],
+              ] as const).map(([label, value, change]) => (
+                <Row key={label} align="space-between">
+                  <T variant="bodySemi">{label}</T>
+                  <TextInput accessibilityLabel={label} value={value} onChangeText={change}
+                    placeholder="0" placeholderTextColor={colors.textMuted} maxLength={10}
+                    keyboardType={label === 'Distance (km)' ? 'decimal-pad' : 'number-pad'}
+                    style={{ color: colors.text, backgroundColor: colors.surface2, fontSize: 18,
+                      borderRadius: radius.md, padding: 12, width: 112, textAlign: 'right' }} />
+                </Row>
+              ))}
+              <T variant="small" dim>
+                {!cardioValues ? 'Check the values. Use 0–59 for seconds and up to 3 decimal places for km.'
+                  : cardioValues.distanceKm && cardioValues.durationSec
+                  ? `Average speed · ${(cardioValues.distanceKm * 3600 / cardioValues.durationSec).toFixed(1)} km/h`
+                  : 'Enter at least one value. Save, then mark the interval complete.'}
+              </T>
+            </Card>
+          ) : (
           <Card style={{ marginTop: spacing.md, padding: spacing.lg }}>
             <Row align="space-between" style={{ marginBottom: spacing.md }}>
               <T variant="label" dim center style={{ flex: 1 }}>
@@ -247,10 +332,39 @@ export default function LogSetScreen() {
                 </T>
               </Pressable>
             </Row>
-            <Stepper value={weight} onChange={setWeight} step={weightStep} decimals={weightUnit === 'lbs' ? 0 : 1} min={0} />
+            <Stepper value={weight} onChange={setWeight} step={weightStep} decimals={precision} min={0} />
+            {equipmentStep != null && (
+              <View style={{ marginTop: spacing.md, gap: 8 }}>
+                <T variant="micro" dim>{ex.equipment} · Increment for this exercise ({weightUnit})</T>
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+                  {[0, ...(weightUnit === 'kg' ? [0.5, 1, 1.25, 2, 2.5, 4, 5, 10] : [1, 2.5, 5, 10, 15, 20])].map(n => {
+                    const custom = coaching.incrementsKg?.[ex.id];
+                    const selected = n ? !!custom && Math.abs(weightStep - n) < 0.001 : !custom;
+                    return <Pressable key={n} accessibilityRole="button" accessibilityState={{ selected }}
+                      onPress={() => updateCoaching(c => setIncrement(c, ex.id, weightUnit, n || undefined))}
+                      style={{ padding: 10, backgroundColor: selected ? colors.accentSoft : colors.surface2, borderRadius: radius.md }}>
+                      <T variant="smallMedium" accent={selected}>{n || 'Auto'}</T>
+                    </Pressable>;
+                  })}
+                </View>
+                <T variant="micro" dim>Step · {Number(weightStep.toFixed(2))} {weightUnit} per logged weight</T>
+              </View>
+            )}
+
+            {(setType === 'working' || setType === 'warmup') && ex.movement !== 'Cardio' && (
+              <Pressable accessibilityRole="switch" accessibilityState={{ checked: setType === 'warmup' }}
+                onPress={() => {
+                  setSetOnly(true);
+                  setSetType(setType === 'warmup' ? 'working' : 'warmup');
+                }} style={{ marginTop: spacing.md, paddingVertical: spacing.sm }}>
+                <T variant="smallMedium" accent>
+                  {setType === 'warmup' ? 'Warm-up · Excluded from working volume and PRs' : 'Mark as warm-up'}
+                </T>
+              </Pressable>
+            )}
 
             {/* warm-up suggestion — only on the first working set of a strength lift */}
-            {we.sets.find((s) => s.setType !== 'warmup')?.id === current.id && ex.movement !== 'Cardio' ? (() => {
+            {setType === 'working' && we.sets.find((s) => s.setType !== 'warmup')?.id === current.id && ex.movement !== 'Cardio' ? (() => {
               const wu = warmupSets(weight, weightUnit);
               if (wu.length === 0) return null;
               return (
@@ -269,6 +383,7 @@ export default function LogSetScreen() {
             </T>
             <Stepper value={reps} onChange={setReps} step={1} min={0} max={100} />
           </Card>
+          )}
 
           <Card style={{ marginTop: spacing.md, padding: spacing.md }}>
             <Row align="space-between" style={{ marginBottom: spacing.sm }}>

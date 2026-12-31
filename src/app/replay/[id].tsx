@@ -1,3 +1,4 @@
+import { cardioSummary } from '../../lib/coaching';
 import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect } from 'react';
@@ -7,7 +8,7 @@ import { T } from '../../components/Text';
 import { Button, Card, Row, Screen, ScreenHeader, Tag } from '../../components/ui';
 import { EXERCISE_MAP } from '../../data/exercises';
 import { formatClock, formatDate, formatDurationLabel } from '../../lib/format';
-import { detectPRs, whatChanged, workoutRepeatSpecs, workoutStats } from '../../lib/stats';
+import { previousEquivalent, setVolume, detectPRs, whatChanged, workoutRepeatSpecs, workoutStats } from '../../lib/stats';
 import { formatVolumeWithUnit, formatUserWeightWithUnit, toUserVolume } from '../../lib/units';
 import { usePulse } from '../../store/useStore';
 import { colors, spacing, useAccent } from '../../theme';
@@ -53,9 +54,7 @@ export default function ReplayScreen() {
 
   const stats = workoutStats(workout);
   const prs = detectPRs(workout, workouts);
-  const prev = [...workouts]
-    .sort((a, b) => new Date(b.startTime).getTime() - new Date(a.startTime).getTime())
-    .find((w) => w.title === workout.title && w.id !== workout.id && new Date(w.startTime).getTime() < new Date(workout.startTime).getTime());
+  const prev = previousEquivalent(workouts, workout);
   const changed = prev ? whatChanged(workout, prev) : null;
   const prevStats = prev ? workoutStats(prev) : null;
 
@@ -78,6 +77,8 @@ export default function ReplayScreen() {
               </T>
               <T variant="micro" muted>
                 {formatDurationLabel(stats.durationMin)}
+                {stats.distanceKm > 0 ? ` · ${stats.distanceKm.toFixed(2)} km` : ''}
+                {stats.durationSec > 0 ? ` · ${stats.durationSec}s timed` : ''}
               </T>
             </View>
           </Row>
@@ -141,7 +142,7 @@ export default function ReplayScreen() {
                   {we.sets.filter((s) => s.completed).map((s, i) => (
                     <View key={s.id} style={styles.setChip}>
                       <T variant="smallSemi" style={{ fontSize: 12 }}>
-                        {s.weightKg != null && s.weightKg > 0
+                        {ex.movement === 'Cardio' ? cardioSummary(s) : s.weightKg != null && s.weightKg > 0
                           ? `${formatUserWeightWithUnit(s.weightKg, weightUnit)} × ${s.reps ?? '—'}`
                           : s.reps != null
                           ? `${s.reps} reps`
@@ -175,8 +176,8 @@ export default function ReplayScreen() {
           {workout.exercises.map((we) => {
             const ex = EXERCISE_MAP[we.exerciseId];
             if (!ex) return null;
-            const vol = we.sets.reduce((s, st) => s + (st.weightKg ?? 0) * (st.reps ?? 0), 0);
-            const maxVol = Math.max(...workout.exercises.map((w2) => w2.sets.reduce((s, st) => s + (st.weightKg ?? 0) * (st.reps ?? 0), 0)), 1);
+            const vol = we.sets.reduce((s, st) => s + setVolume(st), 0);
+            const maxVol = Math.max(...workout.exercises.map((w2) => w2.sets.reduce((s, st) => s + setVolume(st), 0)), 1);
             return (
               <View key={we.id} style={{ gap: 4 }}>
                 <Row align="space-between">

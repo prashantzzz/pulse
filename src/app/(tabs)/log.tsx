@@ -2,7 +2,7 @@ import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { T } from '../../components/Text';
@@ -30,18 +30,19 @@ export default function LogScreen() {
   const startWorkout = usePulse((s) => s.startWorkout);
   const plans = usePulse((s) => s.plans);
   const [planSheet, setPlanSheet] = useState(false);
-  const [pendingRoute, setPendingRoute] = useState<string | null>(null);
+  const pendingRoute = useRef<string | null>(null);
+  const setPendingRoute = (path: string | null) => { pendingRoute.current = path; };
 
   // Navigate only once the bottom sheet has closed — pushing a screen or
   // switching tabs while the Modal is still mounted is unreliable on web and
   // Android (the target screen flashes then reverts).
   useEffect(() => {
-    if (!planSheet && pendingRoute) {
-      const target = pendingRoute;
+    if (!planSheet && pendingRoute.current) {
+      const target = pendingRoute.current;
       setPendingRoute(null);
       router.navigate(target as never);
     }
-  }, [planSheet, pendingRoute, router]);
+  }, [planSheet, router]);
 
   const begin = (plan: WorkoutPlan) => {
     const w = startWorkout(plan.title, plan.exercises, plan.id);

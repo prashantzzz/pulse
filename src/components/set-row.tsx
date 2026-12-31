@@ -38,6 +38,7 @@ export function SetTypeTag({ type }: { type: SetType }) {
 export function SetRow({
   index,
   setType,
+  cardioLabel,
   weight,
   reps,
   prev,
@@ -51,9 +52,10 @@ export function SetRow({
 }: {
   index: number;
   setType: SetType;
+  cardioLabel?: string;
   weight: number | null;
   reps: number | null;
-  prev?: { weightKg: number | null; reps: number | null };
+  prev?: { weightKg: number | null; reps: number | null; cardioLabel?: string };
   completed: boolean;
   onTap: () => void;
   onToggle?: () => void;
@@ -127,7 +129,7 @@ export function SetRow({
             `Set ${index}`
           )}
         </T>
-        {setType !== 'warmup' ? <SetTypeTag type={setType} /> : null}
+        <SetTypeTag type={setType} />
       </View>
 
       <View style={{ flex: 1, paddingHorizontal: 4 }}>
@@ -136,12 +138,14 @@ export function SetRow({
           numberOfLines={1}
           ellipsizeMode="tail"
           style={{ fontSize: 12, color: prev ? colors.textDim : colors.textMuted }}>
-          {prevDisplay}
+          {cardioLabel ? prev?.cardioLabel ?? '—' : prevDisplay}
         </T>
       </View>
 
       <Pressable onPress={onTap} hitSlop={8} style={styles.values}>
-        {weight != null && weight > 0 ? (
+        {cardioLabel ? (
+          <T variant="smallMedium" accent={completed} style={{ textAlign: 'right', maxWidth: 120 }}>{cardioLabel}</T>
+        ) : weight != null && weight > 0 ? (
           <>
             <T
               variant="numSm"

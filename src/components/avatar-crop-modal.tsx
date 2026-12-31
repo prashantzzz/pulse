@@ -26,7 +26,11 @@ interface AvatarCropModalProps {
   onClose: () => void;
 }
 
-export function AvatarCropModal({ visible, imageUri, onCrop, onClose }: AvatarCropModalProps) {
+export function AvatarCropModal(props: AvatarCropModalProps) {
+  return <CropEditor key={props.imageUri ?? 'empty'} {...props} />;
+}
+
+function CropEditor({ visible, imageUri, onCrop, onClose }: AvatarCropModalProps) {
   const [zoom, setZoom] = useState(1);
   const [offset, setOffset] = useState({ x: 0, y: 0 });
   const [imgNaturalSize, setImgNaturalSize] = useState<{ width: number; height: number } | null>(null);
@@ -39,10 +43,6 @@ export function AvatarCropModal({ visible, imageUri, onCrop, onClose }: AvatarCr
   // Load natural dimensions when image changes
   useEffect(() => {
     if (!imageUri) return;
-    setZoom(1);
-    setOffset({ x: 0, y: 0 });
-    setProcessing(false);
-
     RNImage.getSize(
       imageUri,
       (width, height) => {

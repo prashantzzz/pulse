@@ -1,18 +1,21 @@
+import { highLoad, loadStep, preference, readiness, recoveryLoad, type Coaching } from './coaching';
 import { EXERCISE_MAP, resolveExercise } from '../data/exercises';
 import { roundToPlateStep } from './plates';
-import { formatUserWeightWithUnit, formatWeightWithUnit, fromUserWeight, kgToLbs, toUserWeight, type WeightUnit } from './units';
-import type { ExerciseSet, MuscleGroup, MuscleSlug, PR, Workout, WorkoutPlan, WorkoutStats } from '../types';
+import { formatUserWeightWithUnit, formatWeightWithUnit, lbsToKg, kgToLbs, toUserWeight, type WeightUnit } from './units';
+import type { ExerciseSet, WorkoutExercise, UserProfile, MuscleGroup, MuscleSlug, PR, Workout, WorkoutPlan, WorkoutStats } from '../types';
 
 
 // ---------------------------------------------------------------------------
 // Basic set / workout metrics
 // ---------------------------------------------------------------------------
 
+export function workingSet(s: ExerciseSet): boolean {
+  return s.completed && s.setType !== 'warmup';
+}
+
+/** External load only. Never combine metres or seconds with kilograms. */
 export function setVolume(s: ExerciseSet): number {
-  if (s.weightKg != null && s.reps != null) return s.weightKg * s.reps;
-  if (s.distanceKm != null) return s.distanceKm * 1000; // meters as cardio "volume"
-  if (s.durationSec != null) return s.durationSec;
-  return 0;
+  return workingSet(s) && s.setType !== 'cardio' ? Math.max(0, s.weightKg ?? 0) * Math.max(0, s.reps ?? 0) : 0;
 }
 
 /** Epley estimated 1RM */
@@ -22,28 +25,37 @@ export function e1rm(weightKg: number, reps: number): number {
 }
 
 export function workoutDurationMin(w: Workout): number {
-  const ms = new Date(w.endTime).getTime() - new Date(w.startTime).getTime();
-  return Math.max(1, Math.round(ms / 60000));
+  const ms = safeTs(w) - new Date(w.startTime).getTime();
+  return Number.isFinite(ms) ? Math.max(1, Math.round(ms / 60000)) : 1;
 }
 
-export function workoutStats(w: Workout): WorkoutStats {
+const metricsByWorkout = new WeakMap<Workout, WorkoutStats>();
+
+export function workoutStats(w: Workout, bodyWeightKg?: number | null): WorkoutStats {
+  if (bodyWeightKg == null) {
+    const cached = metricsByWorkout.get(w);
+    if (cached) return { ...cached, muscles: [...cached.muscles] };
+  }
   let volumeKg = 0;
   let sets = 0;
   let reps = 0;
   let distanceKm = 0;
   const muscles = new Set<MuscleGroup>();
-  for (const we of w.exercises) {
+  const performed = w.exercises.filter(we => we.sets.some(workingSet));
+  let durationSec = 0;
+  for (const we of performed) {
     const ex = EXERCISE_MAP[we.exerciseId];
     if (ex) {
       muscles.add(ex.muscleGroup);
       for (const m of ex.secondaryMuscles) muscles.add(m);
     }
     for (const s of we.sets) {
-      if (!s.completed) continue;
+      if (!workingSet(s)) continue;
       sets += 1;
-      volumeKg += setVolume(s);
+      if (ex?.movement !== 'Cardio') volumeKg += setVolume(s);
       reps += s.reps ?? 0;
       distanceKm += s.distanceKm ?? 0;
+      durationSec += s.durationSec ?? 0;
     }
   }
   const durationMin = workoutDurationMin(w);
@@ -51,14 +63,11 @@ export function workoutStats(w: Workout): WorkoutStats {
   // MET-based calorie estimate (standard exercise physiology: kcal = MET × bodyKg × hours)
   // Assumed body weight: 75 kg (no user profile available)
   // MET values: Cardio = 7.0, heavy compound strength = 5.0, general strength = 3.5
-  const ASSUMED_BODY_KG = 75;
-  const isCardio = w.exercises.some((we) => EXERCISE_MAP[we.exerciseId]?.movement === 'Cardio');
-  const hasHeavyCompound = w.exercises.some((we) => {
-    const ex = EXERCISE_MAP[we.exerciseId];
-    return ex?.type === 'Compound' && (ex?.movement === 'Pull' || ex?.movement === 'Push') &&
-      we.sets.some((s) => s.completed && (s.weightKg ?? 0) >= 60);
-  });
-
+  const mass = bodyWeightKg && bodyWeightKg > 0 ? bodyWeightKg : 75;
+  const cardioCount = performed.filter(we => EXERCISE_MAP[we.exerciseId]?.movement === 'Cardio').length;
+  const isCardio = cardioCount > 0 && cardioCount === performed.length;
+  const hasHeavyCompound = performed.some(we => EXERCISE_MAP[we.exerciseId]?.type === 'Compound' &&
+    we.sets.some(s => workingSet(s) && (s.weightKg ?? 0) >= 60));
   let met = isCardio ? 7.0 : hasHeavyCompound ? 5.0 : 3.5;
 
   // Scale MET up slightly for high-intensity workouts (volume density: kg per minute)
@@ -67,13 +76,10 @@ export function workoutStats(w: Workout): WorkoutStats {
   else if (!isCardio && volumePerMin > 150) met = Math.min(5.5, met + 0.5);
 
   const durationHours = durationMin / 60;
-  let calories = Math.round(met * ASSUMED_BODY_KG * durationHours);
-
-  // Floor: each completed rep burns roughly 0.5 kcal on average (catches near-zero duration recordings)
-  const repFloor = Math.round(reps * 0.5);
-  calories = Math.max(calories, repFloor, 5);
-
-  return { volumeKg: Math.round(volumeKg), sets, reps, durationMin, exercises: w.exercises.length, calories, muscles: [...muscles], distanceKm };
+  const calories = sets ? Math.round(met * mass * durationHours) : 0;
+  const stats = { volumeKg, sets, reps, durationMin, exercises: performed.length, calories, muscles: [...muscles], distanceKm, durationSec };
+  if (bodyWeightKg == null) metricsByWorkout.set(w, stats);
+  return { ...stats, muscles: [...stats.muscles] };
 }
 
 // ---------------------------------------------------------------------------
@@ -88,106 +94,94 @@ export interface ExerciseBest {
   maxE1rm: { e1rm: number; weightKg: number; reps: number; date: string };
 }
 
-export function bestForExercise(workouts: Workout[], exerciseId: string): ExerciseBest | null {
-  let maxWeight: ExerciseBest['maxWeight'] | null = null;
-  let maxReps: ExerciseBest['maxReps'] | null = null;
-  let maxE1rm: ExerciseBest['maxE1rm'] | null = null;
-  const ex = EXERCISE_MAP[exerciseId];
-  const isBodyweightMovement = ex?.equipment === 'Bodyweight' || ex?.movement === 'Cardio';
+type Lift = ExerciseBest['maxE1rm'];
+type HistoryIndex = {
+  best: Map<string, ExerciseBest>;
+  events: Map<Workout, PR[]>;
+};
 
-  for (const w of workouts) {
-    for (const we of w.exercises) {
-      if (we.exerciseId !== exerciseId) continue;
-      for (const s of we.sets) {
-        if (!s.completed || s.reps == null) continue;
-        const weight = s.weightKg ?? (isBodyweightMovement ? 0 : null);
-        if (weight == null) continue;
-        if (!maxWeight || weight > maxWeight.weightKg) maxWeight = { weightKg: weight, reps: s.reps, date: w.startTime };
-        if (!maxReps || s.reps > maxReps.reps) maxReps = { weightKg: weight, reps: s.reps, date: w.startTime };
-        const rm = e1rm(weight, s.reps);
-        if (!maxE1rm || rm > maxE1rm.e1rm) maxE1rm = { e1rm: rm, weightKg: weight, reps: s.reps, date: w.startTime };
-      }
-    }
-  }
-  if (!maxWeight) return null;
+// The store replaces the history array on edits, import, deletion and account change.
+// Cache only by snapshot identity, never by account or exercise ID alone.
+const histories = new WeakMap<Workout[], HistoryIndex>();
+
+function includeLift(best: ExerciseBest | undefined, exerciseId: string, lift: Lift): ExerciseBest {
   return {
     exerciseId,
-    maxWeight,
-    maxReps: maxReps ?? maxWeight,
-    maxE1rm:
-      maxE1rm ??
-      ({
-        e1rm: e1rm(maxWeight.weightKg, maxWeight.reps),
-        weightKg: maxWeight.weightKg,
-        reps: maxWeight.reps,
-        date: maxWeight.date,
-      } as ExerciseBest['maxE1rm']),
+    maxWeight: !best || lift.weightKg > best.maxWeight.weightKg ? lift : best.maxWeight,
+    maxReps: !best || lift.reps > best.maxReps.reps ? lift : best.maxReps,
+    maxE1rm: !best || lift.e1rm > best.maxE1rm.e1rm ||
+      (lift.e1rm === 0 && !best.maxE1rm.e1rm && lift.reps > best.maxE1rm.reps) ? lift : best.maxE1rm,
   };
 }
 
-/** PRs achieved within a workout, compared against everything before it */
-export function detectPRs(workout: Workout, allWorkouts: Workout[]): PR[] {
-  const prior = allWorkouts.filter(
-    (w) => w.id !== workout.id && new Date(w.endTime).getTime() <= new Date(workout.endTime).getTime(),
-  );
-  const prs: PR[] = [];
-  for (const we of workout.exercises) {
-    const ex = EXERCISE_MAP[we.exerciseId];
-    const isBodyweightMovement = ex?.equipment === 'Bodyweight' || ex?.movement === 'Cardio';
-    const prevBest = bestForExercise(prior, we.exerciseId);
-    for (const s of we.sets) {
-      if (!s.completed || s.reps == null) continue;
-      const weight = s.weightKg ?? (isBodyweightMovement ? 0 : null);
-      if (weight == null) continue;
-
-      if (weight === 0) {
-        const isRepsPr = !prevBest || s.reps > prevBest.maxReps.reps;
-        if (!isRepsPr) continue;
-        const prevReps = prevBest ? prevBest.maxReps.reps : null;
-        const deltaPct =
-          prevReps != null && prevReps > 0
-            ? Math.round(((s.reps - prevReps) / prevReps) * 1000) / 10
-            : 100;
-        prs.push({
-          exerciseId: we.exerciseId,
-          exerciseName: ex?.name ?? we.exerciseId,
-          weightKg: 0,
-          reps: s.reps,
-          prevWeightKg: prevBest ? 0 : null,
-          prevReps,
-          kind: 'Reps',
-          deltaPct,
-          workoutId: workout.id,
-          date: workout.endTime,
-        });
-        continue;
+function historyIndex(workouts: Workout[]): HistoryIndex {
+  const cached = histories.get(workouts);
+  if (cached) return cached;
+  const best = new Map<string, ExerciseBest>();
+  const events = new Map<Workout, PR[]>();
+  const byMode = new Map<string, ExerciseBest>();
+  for (const w of [...workouts].sort((a,b) => safeTs(a) - safeTs(b))) {
+    const session = new Map<string, ExerciseBest>();
+    for (const { exerciseId, sets } of w.exercises) {
+      const ex = EXERCISE_MAP[exerciseId];
+      for (const set of sets) {
+        if (!workingSet(set) || !set.reps || set.reps < 1) continue;
+        const weightKg = ex?.movement === 'Cardio' || set.setType === 'cardio'
+          ? 0 : set.weightKg ?? (ex?.equipment === 'Bodyweight' ? 0 : null);
+        if (weightKg == null || weightKg < 0) continue;
+        const lift = { weightKg, reps: set.reps, date: w.startTime, e1rm: e1rm(weightKg, set.reps) };
+        const key = (weightKg ? 'load:' : 'reps:') + exerciseId;
+        session.set(key, includeLift(session.get(key), exerciseId, lift));
+        best.set(exerciseId, includeLift(best.get(exerciseId), exerciseId, lift));
       }
-
-      const isWeightPr = !prevBest || weight > prevBest.maxWeight.weightKg;
-      const isRepsPr = !prevBest || s.reps > prevBest.maxReps.reps;
-      const rm = e1rm(weight, s.reps);
-      const is1rmPr = !prevBest || rm > prevBest.maxE1rm.e1rm;
-      if (!isWeightPr && !isRepsPr && !is1rmPr) continue;
-      // compare against the previous best set by estimated strength so the
-      // displayed "previous best" is one real set, never a mixed value
-      const prev = prevBest ? { weightKg: prevBest.maxE1rm.weightKg, reps: prevBest.maxE1rm.reps } : null;
-      const prevRm = prevBest ? prevBest.maxE1rm.e1rm : 0;
-      const deltaPct = prevRm > 0 ? Math.round(((rm - prevRm) / prevRm) * 1000) / 10 : 100;
+    }
+    const prs: PR[] = [];
+    for (const [key, current] of session) {
+      const { exerciseId, maxE1rm, maxWeight, maxReps } = current;
+      const prior = byMode.get(key);
+      const rm = maxE1rm.e1rm > (prior?.maxE1rm.e1rm ?? 0);
+      const heavier = maxWeight.weightKg > (prior?.maxWeight.weightKg ?? 0);
+      const more = maxReps.reps > (prior?.maxReps.reps ?? 0);
+      byMode.set(key, {
+        exerciseId,
+        maxE1rm: !prior || rm ? maxE1rm : prior.maxE1rm,
+        maxWeight: !prior || heavier ? maxWeight : prior.maxWeight,
+        maxReps: !prior || more ? maxReps : prior.maxReps,
+      });
+      if (!rm && !heavier && !more) continue;
+      // One milestone per exercise and mode per session. Compare like units.
+      const lift = rm ? maxE1rm : heavier ? maxWeight : maxReps;
+      const prev = rm ? prior?.maxE1rm : heavier ? prior?.maxWeight : prior?.maxReps;
+      const value = rm ? maxE1rm.e1rm : heavier ? maxWeight.weightKg : maxReps.reps;
+      const old = rm ? prior?.maxE1rm.e1rm : heavier ? prior?.maxWeight.weightKg : prior?.maxReps.reps;
       prs.push({
-        exerciseId: we.exerciseId,
-        exerciseName: ex?.name ?? we.exerciseId,
-        weightKg: weight,
-        reps: s.reps,
-        prevWeightKg: prev?.weightKg ?? null,
-        prevReps: prev?.reps ?? null,
-        kind: is1rmPr ? '1RM' : isWeightPr ? 'Weight' : 'Reps',
-        deltaPct,
-        workoutId: workout.id,
-        date: workout.endTime,
+        exerciseId, exerciseName: EXERCISE_MAP[exerciseId]?.name ?? exerciseId,
+        weightKg: lift.weightKg, reps: lift.reps, prevWeightKg: prev?.weightKg ?? null,
+        prevReps: prev?.reps ?? null, kind: rm ? '1RM' : heavier ? 'Weight' : 'Reps',
+        deltaPct: old ? Math.round((value - old) / old * 1000) / 10 : 100,
+        workoutId: w.id, date: w.endTime || w.startTime,
       });
     }
+    events.set(w, prs);
   }
-  return prs;
+  const index = { best, events };
+  histories.set(workouts, index);
+  return index;
+}
+
+export function bestForExercise(workouts: Workout[], exerciseId: string): ExerciseBest | null {
+  return historyIndex(workouts).best.get(exerciseId) ?? null;
+}
+
+export function recordEvents(workouts: Workout[]): PR[] {
+  return Array.from(historyIndex(workouts).events.values()).flat();
+}
+
+export function detectPRs(workout: Workout, allWorkouts: Workout[]): PR[] {
+  const existing = historyIndex(allWorkouts).events.get(workout);
+  if (existing) return [...existing];
+  const snapshot = [...allWorkouts.filter(w => w.id !== workout.id), workout];
+  return historyIndex(snapshot).events.get(workout) ?? [];
 }
 
 // ---------------------------------------------------------------------------
@@ -209,7 +203,7 @@ export function dayKey(date: Date): string {
 export function workoutDayKeys(workouts: Workout[]): Set<string> {
   const keys = new Set<string>();
   for (const w of workouts) {
-    keys.add(dayKey(new Date(w.startTime)));
+    if (safeTs(w)) keys.add(dayKey(new Date(safeTs(w))));
   }
   return keys;
 }
@@ -233,7 +227,7 @@ export function currentStreak(workouts: Workout[]): number {
       restDays += 1;
       if (restDays >= 2) break; // 2+ missed days in a row → streak broken
     }
-    cursor = new Date(cursor.getTime() - 86400000);
+    cursor = shiftDay(cursor, -1);
   }
   return streak;
 }
@@ -262,9 +256,39 @@ export function longestStreak(workouts: Workout[]): number {
   return best;
 }
 
+export function shiftDay(date: Date, offset: number): Date {
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate() + offset);
+}
+
+function calendarDay(date: Date) {
+  return Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / 86400000;
+}
+
+export function workoutDayAge(w: Workout, now = new Date()): number {
+  const ts = safeTs(w);
+  return ts ? calendarDay(now) - calendarDay(new Date(ts)) : Infinity;
+}
+
 export function workoutsInLastDays(workouts: Workout[], days: number): Workout[] {
-  const cutoff = Date.now() - days * 86400000;
-  return workouts.filter((w) => new Date(w.endTime).getTime() >= cutoff);
+  const now = new Date();
+  const cutoff = shiftDay(now, 1 - days).getTime();
+  const tomorrow = shiftDay(now, 1).getTime();
+  return workouts.filter(w => {
+    const ts = safeTs(w);
+    return ts >= cutoff && ts < tomorrow;
+  });
+}
+
+/** Rolling frequency target, capped per week so extra sessions cannot offset a missed week. */
+export function frequencyAdherence(workouts: Workout[], target: number, weeks = 4): number {
+  if (!(target > 0 && weeks > 0)) return 0;
+  const counts = Array<number>(weeks).fill(0);
+  const now = new Date();
+  for (const w of workouts) {
+    const i = Math.floor(workoutDayAge(w, now) / 7);
+    if (i >= 0 && i < weeks) counts[i]++;
+  }
+  return Math.round(counts.reduce((sum,n) => sum + Math.min(target,n), 0) * 100 / (weeks * target));
 }
 
 export function consistencyPct(workouts: Workout[], days: number): number {
@@ -273,7 +297,7 @@ export function consistencyPct(workouts: Workout[], days: number): number {
   const now = new Date();
   let active = 0;
   for (let i = days - 1; i >= 0; i -= 1) {
-    const d = new Date(now.getTime() - i * 86400000);
+    const d = shiftDay(now, -i);
     const k = dayKey(d);
     if (keys.has(k)) {
       active += 1;
@@ -281,7 +305,7 @@ export function consistencyPct(workouts: Workout[], days: number): number {
     }
     // a rest day counts when it's the single day off between two sessions
     // (alternate-day training) — same tolerance as the streak rule
-    if (keys.has(dayKey(new Date(d.getTime() - 86400000))) && keys.has(dayKey(new Date(d.getTime() + 86400000)))) {
+    if (keys.has(dayKey(shiftDay(d, -1))) && keys.has(dayKey(shiftDay(d, 1)))) {
       active += 1;
     }
   }
@@ -299,7 +323,7 @@ export function sessionsPerWeek(workouts: Workout[], weeks = 4): number {
 // ---------------------------------------------------------------------------
 
 export function totalVolume(workouts: Workout[]): number {
-  return Math.round(workouts.reduce((sum, w) => sum + workoutStats(w).volumeKg, 0));
+  return workouts.reduce((sum, w) => sum + workoutStats(w).volumeKg, 0);
 }
 
 export const GROUP_TO_SLUGS: Record<MuscleGroup, MuscleSlug[]> = {
@@ -343,10 +367,11 @@ export function volumeByMuscle(workouts: Workout[], days?: number): { muscle: Mu
       let exVol = 0;
       let sets = 0;
       for (const s of we.sets) {
-        if (!s.completed) continue;
-        exVol += setVolume(s);
+        if (!workingSet(s)) continue;
+        if (ex.movement !== 'Cardio') exVol += setVolume(s);
         sets += 1;
       }
+      if (!sets) continue;
       const primary = map.get(ex.muscleGroup) ?? { volume: 0, sets: 0 };
       primary.volume += exVol;
       primary.sets += sets;
@@ -354,13 +379,13 @@ export function volumeByMuscle(workouts: Workout[], days?: number): { muscle: Mu
       for (const sec of ex.secondaryMuscles) {
         const entry = map.get(sec) ?? { volume: 0, sets: 0 };
         entry.volume += exVol * 0.5;
-        entry.sets += Math.round(sets * 0.5);
+        entry.sets += sets * 0.5;
         map.set(sec, entry);
       }
     }
   }
   return [...map.entries()]
-    .map(([muscle, v]) => ({ muscle, volume: Math.round(v.volume), sets: v.sets }))
+    .map(([muscle, v]) => ({ muscle, volume: v.volume, sets: v.sets }))
     .sort((a, b) => b.volume - a.volume);
 }
 
@@ -377,8 +402,8 @@ export function volumeBySlug(
       let exVol = 0;
       let sets = 0;
       for (const s of we.sets) {
-        if (!s.completed) continue;
-        exVol += setVolume(s);
+        if (!workingSet(s)) continue;
+        if (ex.movement !== 'Cardio') exVol += setVolume(s);
         sets += 1;
       }
       if (sets === 0) continue;
@@ -405,13 +430,13 @@ export function volumeBySlug(
       for (const slug of secondaries) {
         const entry = map.get(slug) ?? { volume: 0, sets: 0 };
         entry.volume += secShare;
-        entry.sets += Math.round(sets * 0.5);
+        entry.sets += sets * 0.5;
         map.set(slug, entry);
       }
     }
   }
   return [...map.entries()]
-    .map(([slug, v]) => ({ slug, volume: Math.round(v.volume), sets: v.sets }))
+    .map(([slug, v]) => ({ slug, volume: v.volume, sets: v.sets }))
     .sort((a, b) => b.volume - a.volume);
 }
 
@@ -422,6 +447,33 @@ export interface DayVolume {
   workouts: number;
 }
 
+export function cardioProgression(workouts: Workout[], exerciseId: string, days: number) {
+  const daily = days === 7;
+  const stride = daily ? 1 : 7;
+  const now = new Date();
+  const slots = Math.ceil(days / stride);
+  const buckets = Array.from({ length: slots }, (_,i) => ({
+    label: shiftDay(now, -(slots - i - 1) * stride).toLocaleDateString('en-US',
+      daily ? { weekday: 'short' } : { month: 'short', day: 'numeric' }),
+    km: 0, seconds: 0, reps: 0,
+  }));
+  for (const w of workouts) {
+    const age = workoutDayAge(w, now);
+    if (age < 0 || age >= days) continue;
+    const bucket = buckets[slots - 1 - Math.floor(age / stride)];
+    for (const we of w.exercises) {
+      if (we.exerciseId !== exerciseId) continue;
+      for (const s of we.sets) {
+        if (!workingSet(s)) continue;
+        bucket.km += s.distanceKm ?? 0;
+        bucket.seconds += s.durationSec ?? 0;
+        bucket.reps += s.reps ?? 0;
+      }
+    }
+  }
+  return buckets;
+}
+
 export function dailyVolume(workouts: Workout[], days = 7): DayVolume[] {
   const out: DayVolume[] = [];
   const now = new Date();
@@ -430,7 +482,7 @@ export function dailyVolume(workouts: Workout[], days = 7): DayVolume[] {
     out.push({ date: d.toDateString(), label: d.toLocaleDateString('en-US', { weekday: 'short' }), volume: 0, workouts: 0 });
   }
   for (const w of workouts) {
-    const start = new Date(w.startTime);
+    const start = new Date(safeTs(w));
     const day = start.toDateString();
     const slot = out.find((o) => o.date === day);
     if (slot) {
@@ -453,9 +505,7 @@ export function weeklyVolumes(workouts: Workout[], weeks = 8): { label: string; 
     out.push({ label, volume: 0, sets: 0 });
   }
   for (const w of workouts) {
-    const workoutTime = new Date(w.endTime || w.startTime).getTime();
-    if (Number.isNaN(workoutTime)) continue;
-    const ageDays = Math.floor((Date.now() - workoutTime) / 86400000);
+    const ageDays = workoutDayAge(w);
     const idx = Math.floor(ageDays / 7);
     if (idx >= 0 && idx < weeks) {
       const st = workoutStats(w);
@@ -491,11 +541,11 @@ export function strengthProgression(
   // real daily trend.
   const daily = weeks <= 1;
   const slots = daily ? 7 : weeks;
-  const slotMs = daily ? 86400000 : 7 * 86400000;
+  const stride = daily ? 1 : 7;
   const now = new Date();
   const buckets: { label: string; value: number; unit?: 'kg' | 'lbs' | 'reps' }[] = [];
   for (let i = slots - 1; i >= 0; i -= 1) {
-    const t = new Date(now.getTime() - i * slotMs);
+    const t = shiftDay(now, -i * stride);
     buckets.push({
       label: daily
         ? t.toLocaleDateString('en-US', { weekday: 'short' })
@@ -506,14 +556,14 @@ export function strengthProgression(
   let anyWeight = false;
   let anyReps = false;
   for (const w of workouts) {
-    const idx = Math.floor((Date.now() - new Date(w.endTime).getTime()) / slotMs);
+    const idx = Math.floor(workoutDayAge(w, now) / stride);
     if (idx < 0 || idx >= slots) continue;
     for (const we of w.exercises) {
       if (we.exerciseId !== exerciseId) continue;
       for (const s of we.sets) {
-        if (!s.completed) continue;
-        if (s.weightKg != null && s.reps != null) anyWeight = true;
-        if (s.reps != null) anyReps = true;
+        if (!workingSet(s)) continue;
+        if ((s.weightKg ?? 0) > 0 && (s.reps ?? 0) > 0) anyWeight = true;
+        if ((s.reps ?? 0) > 0) anyReps = true;
         if (anyWeight) break;
       }
       if (anyWeight) break;
@@ -523,12 +573,12 @@ export function strengthProgression(
   // No weighted sets at all → plot max reps per period instead of e1rm.
   const repsMode = !anyWeight && anyReps;
   for (const w of workouts) {
-    const idx = Math.floor((Date.now() - new Date(w.endTime).getTime()) / slotMs);
+    const idx = Math.floor(workoutDayAge(w, now) / stride);
     if (idx < 0 || idx >= slots) continue;
     for (const we of w.exercises) {
       if (we.exerciseId !== exerciseId) continue;
       for (const s of we.sets) {
-        if (!s.completed || s.reps == null) continue;
+        if (!workingSet(s) || !s.reps) continue;
         if (!repsMode && (s.weightKg == null || s.reps == null)) continue;
         const rawRm = e1rm(s.weightKg ?? 0, s.reps);
         const val = repsMode ? s.reps : (unit === 'lbs' ? kgToLbs(rawRm) : rawRm);
@@ -548,9 +598,7 @@ export function volumePerSessionByWeek(workouts: Workout[], weeks = 8): { label:
   const labels = weeksData.map((w) => w.label);
   labels.forEach((_, i) => byWeek.set(`${i}`, { volume: 0, sessions: 0 }));
   for (const w of workouts) {
-    const workoutTime = new Date(w.endTime || w.startTime).getTime();
-    if (Number.isNaN(workoutTime)) continue;
-    const ageDays = Math.floor((Date.now() - workoutTime) / 86400000);
+    const ageDays = workoutDayAge(w);
     const idx = Math.floor(ageDays / 7);
     if (idx < 0 || idx >= weeks) continue;
     // Map chronologically: oldest week at index 0, current week at index weeks - 1
@@ -579,13 +627,24 @@ export interface WhatChanged {
   setDelta: number;
 }
 
+export function previousEquivalent(history: Workout[], workout: Workout): Workout | undefined {
+  const time = safeTs(workout);
+  let previous: Workout | undefined;
+  for (const w of history) {
+    if (w.id === workout.id || safeTs(w) >= time) continue;
+    const matches = w.planId && workout.planId ? w.planId === workout.planId : w.title === workout.title;
+    if (matches && (!previous || safeTs(w) > safeTs(previous))) previous = w;
+  }
+  return previous;
+}
+
 export function whatChanged(current: Workout, prev: Workout): WhatChanged {
   const cs = workoutStats(current);
   const ps = workoutStats(prev);
   const avgWeight = (w: Workout) => {
     let total = 0;
     let n = 0;
-    for (const we of w.exercises) for (const s of we.sets) if (s.completed && s.weightKg != null) { total += s.weightKg; n += 1; }
+    for (const we of w.exercises) for (const s of we.sets) if (workingSet(s) && (s.weightKg ?? 0) > 0 && s.weightKg != null) { total += s.weightKg; n += 1; }
     return n ? total / n : 0;
   };
   const pct = ps.volumeKg > 0 ? Math.round(((cs.volumeKg - ps.volumeKg) / ps.volumeKg) * 100) : 0;
@@ -685,22 +744,28 @@ export interface PlateauOptions {
  */
 export function detectPlateaus(workouts: Workout[], opts: PlateauOptions = {}): Plateau[] {
   const { minSessions = 4, toleranceKg = 2.5, maxAgeDays = 56, limit = 3 } = opts;
-  const cutoff = Date.now() - maxAgeDays * 86400000;
+  const cutoff = shiftDay(new Date(), 1 - maxAgeDays).getTime();
   const byExercise = new Map<string, { ts: number; best: number }[]>();
   for (const w of workouts) {
-    const ts = new Date(w.endTime).getTime();
-    if (ts < cutoff) continue;
+    const ts = safeTs(w);
+    if (ts < cutoff || workoutDayAge(w) < 0) continue;
+    const sessionBests = new Map<string, number>();
     for (const we of w.exercises) {
+      if (EXERCISE_MAP[we.exerciseId]?.movement === 'Cardio') continue;
       let best = 0;
       for (const s of we.sets) {
-        if (!s.completed || s.weightKg == null) continue;
-        const val = s.reps != null ? e1rm(s.weightKg, s.reps) : s.weightKg;
+        if (!workingSet(s) || s.weightKg == null) continue;
+        if (!s.reps || s.reps > 12) continue;
+        const val = e1rm(s.weightKg, s.reps);
         if (val > best) best = val;
       }
       if (best <= 0) continue;
-      const list = byExercise.get(we.exerciseId) ?? [];
+      sessionBests.set(we.exerciseId, Math.max(sessionBests.get(we.exerciseId) ?? 0, best));
+    }
+    for (const [id, best] of sessionBests) {
+      const list = byExercise.get(id) ?? [];
       list.push({ ts, best });
-      byExercise.set(we.exerciseId, list);
+      byExercise.set(id, list);
     }
   }
   const out: Plateau[] = [];
@@ -710,9 +775,10 @@ export function detectPlateaus(workouts: Workout[], opts: PlateauOptions = {}): 
     const recent = sessions.slice(0, minSessions);
     const best = Math.max(...recent.map((s) => s.best));
     const spread = best - Math.min(...recent.map((s) => s.best));
-    if (spread > toleranceKg) continue;
+    const threshold = Math.min(toleranceKg, best * 0.025);
+    if (spread > threshold || recent[0].best > recent[recent.length - 1].best) continue;
     const allTimeBest = Math.max(...sessions.map((s) => s.best));
-    if (allTimeBest > best + toleranceKg) continue; // regression, not a plateau
+    if (allTimeBest > best + threshold) continue; // regression, not a plateau
     out.push({
       exerciseId,
       exerciseName: EXERCISE_MAP[exerciseId]?.name ?? exerciseId,
@@ -792,17 +858,7 @@ export function workoutRepeatSpecs(workout: Workout): WorkoutRepeatSpec[] {
 // "Your next move" — intelligent multi-tier recommendation engine
 // ---------------------------------------------------------------------------
 
-/**
- * All possible card kinds, in priority order used by nextMoves().
- *   recovery       — same-day or consecutive-day fatigue advisory
- *   starter        — onboarding guidance for users with 0 workouts
- *   primed         — supercompensation window: muscle rested 48–96 h
- *   overload       — progressive overload micro-target (+2.5 kg / +1 rep)
- *   untrained      — plan not trained >= 4 days, or never trained at all
- *   pr-close       — exercise within 85–99% of all-time best e1rm
- *   plateau        — stalled lift coaching
- *   volume-balance — muscle group < 6 sets in the past 7 days
- */
+// Kinds identify visual treatments. Priority is calculated independently for each history.
 export type NextMoveKind =
   | 'recovery'
   | 'starter'
@@ -845,274 +901,198 @@ const MUSCLE_LABEL: Partial<Record<MuscleGroup, string>> = {
 };
 
 /**
- * Returns the start-of-today timestamp (midnight, local timezone).
- * Using setHours(0,0,0,0) is DST-safe; Date.now() - 86400000 is not.
- */
-function localTodayStart(): number {
-  const d = new Date();
-  d.setHours(0, 0, 0, 0);
-  return d.getTime();
-}
-
-/**
  * Safe timestamp from a workout: prefers endTime, falls back to startTime.
  * Avoids NaN for CSV-imported workouts where endTime can be an empty string.
  */
-function safeTs(w: Workout): number {
-  const ts = new Date(w.endTime || w.startTime).getTime();
-  return Number.isNaN(ts) ? 0 : ts;
+export function safeTs(w: Workout): number {
+  return Date.parse(w.endTime) || Date.parse(w.startTime) || 0;
 }
 
-/**
- * Intelligent multi-tier "Your Next Move" recommendation engine.
- *
- * Priority order (first matching kind wins per tier, diversity-filtered):
- *   Tier 1: recovery       — user worked out today, or has 3+ consecutive days
- *   Tier 2: starter        — 0 workouts logged → onboarding card
- *   Tier 3: primed         — muscles in 48–96 h supercompensation window
- *   Tier 4: overload       — completed all sets last session → +2.5 kg / +1 rep
- *   Tier 5: untrained      — plan muscle group >= 4 days ago OR never trained
- *   Tier 6: pr-close       — within 85–99% of all-time best e1rm
- *   Tier 7: plateau        — stalled lift (same load N sessions in a row)
- *   Tier 8: volume-balance — muscle group < 6 sets in the past 7 days
- *
- * Diversity guarantee: at most 1 card per kind; final list capped at 4 cards.
- * `todayPlanId` is the plan offered by the home hero so both surfaces never
- * compete for the same plan.
- */
+// Shared by Home and the set editor. Only comparable, completed work qualifies.
+export function progressionTarget(
+  we: WorkoutExercise,
+  unit: WeightUnit,
+  experience?: UserProfile['experience'],
+  coach: Coaching = {},
+) {
+  if (resolveExercise(we.exerciseId)?.movement === 'Cardio') return null;
+  const sets = we.sets.filter(workingSet);
+  const planned = we.plannedSets - we.sets.slice(0, we.plannedSets).filter(s => s.setType === 'warmup').length;
+  const range = we.targetReps?.trim().match(/^(\d+)(?:\s*[-–]\s*(\d+))?$/);
+  const min = Number(range?.[1]);
+  const max = Number(range?.[2] ?? min);
+  const kg = sets[0]?.weightKg;
+  if (!kg || kg <= 0 || !min || max < min || planned < 1 || sets.length < planned ||
+      sets.some(s => s.setType !== 'working' || !s.reps || s.reps < min || s.weightKg !== kg || (s.rpe ?? 0) >= 9)) {
+    return null;
+  }
+  const increase = sets.every(s => s.reps! >= max);
+  const step = loadStep(we.exerciseId, unit, coach);
+  if (!step) return null;
+  const display = toUserWeight(kg, unit);
+  // Add the increment to the actual stored load, never to a rounded display number.
+  const incrementKg = coach.incrementsKg?.[we.exerciseId] ?? (unit === 'kg' ? step : lbsToKg(step));
+  const candidateKg = Math.round((kg + incrementKg) * 100) / 100;
+  const target = toUserWeight(candidateKg, unit);
+  const maxStep = experience === 'Beginner' ? 0.075 : 0.1;
+  const raise = increase && target > display && step / display <= maxStep;
+  const reps = raise ? min : Math.min(max, Math.min(...sets.map(s => s.reps!)) + 1);
+  const next = raise ? candidateKg : kg;
+  return { sets, kg, min, raise, increase, target, reps, next };
+}
+
+/** Rank actionable suggestions using performed work and the selected plan. */
 export function nextMoves(
   workouts: Workout[],
   plans: WorkoutPlan[],
   todayPlanId?: string,
   unit: WeightUnit = 'kg',
+  profile?: Pick<UserProfile, 'goal' | 'frequencyPerWeek' | 'experience'> | null,
+  coach: Coaching = {},
 ): NextMove[] {
-  const candidates: NextMove[] = [];
-  const usedKinds = new Set<NextMoveKind>();
   const now = Date.now();
-  const todayStart = localTodayStart();
-
-  const push = (m: NextMove) => {
-    if (!usedKinds.has(m.kind)) {
-      usedKinds.add(m.kind);
-      candidates.push(m);
-    }
-  };
-
-  // ── Tier 1: Recovery advisory ──────────────────────────────────────────
-  // a) Completed a workout today → pivot to recovery focus.
-  const completedToday = workouts.some((w) => safeTs(w) >= todayStart);
-  if (completedToday) {
-    push({
+  const today = new Date(now);
+  const recent = workouts.filter(w => safeTs(w) && workoutDayAge(w, today) >= 0 &&
+    w.exercises.some(we => we.sets.some(workingSet))).sort((a,b) => safeTs(b) - safeTs(a));
+  if (!recent.length) return [{
+    kind: 'starter', headline: 'Build your first workout.',
+    detail: 'Choose a routine to establish a baseline for your next session.',
+    cta: 'Browse Plans', action: { type: 'browse-plans' },
+  }];
+  if (workoutDayAge(recent[0], today) === 0) {
+    const stats = workoutStats(recent[0]);
+    return [{
+      kind: 'recovery', headline: 'Session logged. Take time to recover.',
+      detail: `${stats.sets} working sets across ${stats.exercises} exercises. Review your results before planning another session.`,
+      cta: 'View Progress', action: { type: 'view-progress' },
+    }];
+  }
+  const loads = recoveryLoad(recent, now);
+  const feeling = readiness(coach, now);
+  const stressed = [...loads].filter(([,v]) => v.pressure >= 4).sort((a,b) => b[1].pressure - a[1].pressure);
+  const keys = workoutDayKeys(recent);
+  const consecutive = [1,2,3].every(n => keys.has(dayKey(shiftDay(today, -n))));
+  const ranked: { score: number; move: NextMove }[] = [];
+  const offer = (score: number, move: NextMove) =>
+    ranked.push({ score: score + preference(coach, move.kind, now), move });
+  if (feeling !== 'usual' || stressed.length) {
+    const top = stressed[0];
+    offer(120, {
       kind: 'recovery',
-      headline: 'Recovery is where growth happens.',
-      detail: 'Great session today! Prioritise protein (0.8–1g/lb), hydration, and 7–9 h of sleep to lock in your gains.',
-      cta: 'View Progress',
-      action: { type: 'view-progress' },
+      headline: feeling !== 'usual' ? 'Give yourself a lighter day' : `${top[0]} · Higher recent workload`,
+      detail: feeling !== 'usual'
+        ? `You reported feeling ${feeling}. Load increases are paused for this check-in. Reassess when you feel ready.`
+        : `${top[1].credits} set credits in 7 days. Recent effort and time since training suggest reviewing this area before adding load.`,
+      cta: 'Review workload', action: { type: 'view-progress', tab: 'Body' },
     });
   }
-
-  // b) 3+ consecutive training days (streak fatigue advisory).
-  if (!usedKinds.has('recovery')) {
-    const streak = currentStreak(workouts);
-    if (streak >= 3) {
-      push({
-        kind: 'recovery',
-        headline: `${streak}-day streak — active recovery day?`,
-        detail: 'Consecutive training days accumulate CNS fatigue. A light walk, stretching, or rest today maximises next session\'s performance.',
-        cta: 'View Progress',
-        action: { type: 'view-progress' },
-      });
+  if (consecutive) offer(100, {
+    kind: 'recovery', headline: 'Three-day training streak',
+    detail: 'You trained on each of the last three days. Check your energy and soreness before deciding whether to rest.',
+    cta: 'View Progress', action: { type: 'view-progress' },
+  });
+  const last = new Map<MuscleGroup, number>();
+  for (const w of recent) {
+    for (const we of w.exercises) {
+      const ex = resolveExercise(we.exerciseId);
+      if (!ex || !we.sets.some(workingSet)) continue;
+      for (const group of [ex.muscleGroup, ...ex.secondaryMuscles]) {
+        if (!last.has(group)) last.set(group, safeTs(w));
+      }
     }
   }
-
-  // ── Tier 2: Starter (0 workouts → onboarding) ─────────────────────────
-  if (workouts.length === 0) {
-    push({
-      kind: 'starter',
-      headline: "Let's build your first workout.",
-      detail: 'Pick a plan that matches your goals — strength, hypertrophy, or general fitness. Your journey starts here.',
-      cta: 'Browse Plans',
-      action: { type: 'browse-plans' },
-    });
-    // No other tiers make sense with 0 workouts.
-    return candidates.slice(0, 4);
-  }
-
-  // ── Tier 3: Primed (supercompensation window 48–96 h) ─────────────────
+  const frequency = profile?.frequencyPerWeek || 3;
+  const gap = Math.max(4, Math.ceil(7 / frequency));
+  const week = volumeByMuscle(recent, 7);
+  const prior = volumeByMuscle(recent.filter(w => {
+    const age = workoutDayAge(w, today);
+    return age >= 7 && age < 28;
+  }));
   for (const plan of plans) {
-    if (todayPlanId && plan.id === todayPlanId) continue;
-    const muscleSet = new Set(plan.muscles);
-    let lastTs = 0;
-    for (const w of workouts) {
-      const ts = safeTs(w);
-      if (w.title === plan.title) { lastTs = Math.max(lastTs, ts); continue; }
-      for (const we of w.exercises) {
-        const ex = EXERCISE_MAP[we.exerciseId];
-        if (ex && muscleSet.has(ex.muscleGroup)) { lastTs = Math.max(lastTs, ts); break; }
-      }
-    }
-    if (lastTs <= 0) continue; // never-trained handled in Tier 5
-    const hoursRested = (now - lastTs) / 3600000;
-    if (hoursRested >= 48 && hoursRested < 96) {
-      const label = MUSCLE_LABEL[plan.muscles[0] as MuscleGroup] ?? plan.muscles[0];
-      push({
-        kind: 'primed',
-        headline: `${label} is primed for growth.`,
-        detail: `${Math.round(hoursRested)}h of recovery — muscle fibres are repaired and ready for their strongest session.`,
-        cta: `Start ${plan.title}`,
-        action: { type: 'start-plan', planId: plan.id, planTitle: plan.title },
+    const group = plan.muscles[0] as MuscleGroup | undefined;
+    if (!group || plan.id === todayPlanId || consecutive || feeling !== 'usual' ||
+        plan.muscles.some(m => (loads.get(m as MuscleGroup)?.pressure ?? 0) >= 4) ||
+        plan.exercises.some(e => highLoad(loads, e.exerciseId))) continue;
+    const label = MUSCLE_LABEL[group] ?? group;
+    const ts = last.get(group);
+    const hours = ts ? (now - ts) / 3600000 : Infinity;
+    const action = { type: 'start-plan' as const, planId: plan.id, planTitle: plan.title };
+    const cta = `Start ${plan.title}`;
+    if (hours >= gap * 24) {
+      offer(60 + Math.min(14, hours / 24), {
+        kind: 'untrained', action, cta,
+        headline: ts ? `${label} · Not trained recently` : `${label} · No sets logged yet`,
+        detail: ts ? `${Math.floor(hours / 24)} days since your last logged work for this group. Consider ${plan.title} when ready.` :
+          `Try ${plan.title} to establish your baseline.`,
       });
-      break; // one primed card is enough
+    } else if (hours >= 48 && hours < 96) {
+      offer(42 + hours / 10, {
+        kind: 'primed', action, cta, headline: `${label} · Check your readiness`,
+        detail: `${Math.floor(hours)} hours since your last logged work for this group. Consider ${plan.title} if you feel recovered.`,
+      });
     }
+    const sets = week.find(v => v.muscle === group)?.sets ?? 0;
+    const baseline = (prior.find(v => v.muscle === group)?.sets ?? 0) / 3;
+    if (baseline >= 2 && sets < baseline * 0.65) offer(55, {
+      kind: 'volume-balance', headline: `${label} · Below your usual volume`,
+      detail: `${sets} credited sets in 7 days vs ${baseline.toFixed(1)} per week over the previous 3 weeks. Planned lighter weeks are fine.`,
+      cta: 'Review Volume', action: { type: 'view-progress', tab: 'Volume' },
+    });
   }
 
-  // ── Tier 4: Progressive overload micro-target ──────────────────────────
-  // Find the most recently trained exercise where all planned sets were done.
-  if (!usedKinds.has('overload')) {
-    // Sort workouts newest-first
-    const recent = [...workouts].sort((a, b) => safeTs(b) - safeTs(a));
-    overloadSearch: for (const w of recent.slice(0, 5)) {
-      for (const we of w.exercises) {
-        // Only meaningful when plannedSets is set (not ad-hoc free logging)
-        if (we.plannedSets <= 0) continue;
-        const completed = we.sets.filter((s) => s.completed);
-        if (completed.length < we.plannedSets) continue;
-        // Find the best completed weighted set
-        let bestWeight = 0;
-        let bestReps = 0;
-        for (const s of completed) {
-          if (s.weightKg != null && s.weightKg > 0 && s.reps != null) {
-            if (s.weightKg > bestWeight || (s.weightKg === bestWeight && s.reps > bestReps)) {
-              bestWeight = s.weightKg;
-              bestReps = s.reps;
-            }
-          }
-        }
-        if (bestWeight <= 0) continue;
-        const exName = EXERCISE_MAP[we.exerciseId]?.name ?? we.exerciseId;
-        const step = unit === 'lbs' ? 5 : 2.5;
-        const lastDisplay = toUserWeight(bestWeight, unit);
-        const targetDisplay = Math.round((lastDisplay + step) * 2) / 2; // nearest 0.5
-        const targetKg = unit === 'kg' ? targetDisplay : fromUserWeight(targetDisplay, unit);
-        push({
-          kind: 'overload',
-          headline: `Time to push ${exName} further.`,
-          detail: `Last session: ${formatUserWeightWithUnit(bestWeight, unit)} × ${bestReps} reps — target ${formatWeightWithUnit(targetDisplay, unit)} or ${bestReps + 1} reps next time.`,
-          cta: `${exName}`,
-          action: { type: 'view-exercise', exerciseId: we.exerciseId, exerciseName: exName },
-          overloadTarget: { weightKg: targetKg, reps: bestReps + 1, unit },
-        });
-        break overloadSearch;
-      }
-    }
-  }
-
-  // ── Tier 5: Untrained (>= 4 days OR never trained) ────────────────────
-  if (!usedKinds.has('untrained')) {
-    for (const plan of plans) {
-      if (todayPlanId && plan.id === todayPlanId) continue;
-      const muscleSet = new Set(plan.muscles);
-      let lastTs = 0;
-      for (const w of workouts) {
-        const ts = safeTs(w);
-        if (w.title === plan.title) { lastTs = Math.max(lastTs, ts); continue; }
-        for (const we of w.exercises) {
-          const ex = EXERCISE_MAP[we.exerciseId];
-          if (ex && muscleSet.has(ex.muscleGroup)) { lastTs = Math.max(lastTs, ts); break; }
-        }
-      }
-      const label = MUSCLE_LABEL[plan.muscles[0] as MuscleGroup] ?? plan.muscles[0];
-      const plural = label.endsWith('s');
-      if (lastTs === 0) {
-        // Never trained — highest urgency within this tier
-        push({
-          kind: 'untrained',
-          headline: `${label} ${plural ? "haven't" : "hasn't"} been trained yet.`,
-          detail: `${plan.title} is in your plan but you haven't started it — balanced training prevents imbalances.`,
-          cta: `Start ${plan.title}`,
-          action: { type: 'start-plan', planId: plan.id, planTitle: plan.title },
-        });
-        break;
-      }
-      const days = Math.floor((now - lastTs) / 86400000);
-      if (days >= 4) {
-        push({
-          kind: 'untrained',
-          headline: `${label} ${plural ? "haven't" : "hasn't"} been trained recently.`,
-          detail: `${days} days since your last ${plan.title} session — consistency drives results.`,
-          cta: `Start ${plan.title}`,
-          action: { type: 'start-plan', planId: plan.id, planTitle: plan.title },
-        });
-        break;
-      }
-    }
-  }
-
-  // ── Tier 6: PR radar (85–99% of all-time best) ────────────────────────
-  if (!usedKinds.has('pr-close')) {
-    const radarList = prRadar(workouts, 2);
-    for (const radar of radarList) {
-      if (radar.pct >= 85) {
-        push({
-          kind: 'pr-close',
-          headline: `You're close to a ${radar.exerciseName} PR.`,
-          detail: `${radar.pct}% of your all-time best — one strong session could set a new record.`,
-          cta: `${radar.exerciseName}`,
-          action: { type: 'view-exercise', exerciseId: radar.exerciseId, exerciseName: radar.exerciseName },
-          pct: radar.pct,
-        });
-        break;
-      }
-    }
-  }
-
-  // ── Tier 7: Plateau detection ──────────────────────────────────────────
-  if (!usedKinds.has('plateau')) {
-    const plateaus = detectPlateaus(workouts, { limit: 1 });
-    if (plateaus.length > 0) {
-      const plateau = plateaus[0];
-      push({
-        kind: 'plateau',
-        headline: `${plateau.exerciseName} may be plateauing.`,
-        detail: `Same load across your last ${plateau.sessions} sessions. Try adding 1–2 reps before increasing weight.`,
-        cta: `${plateau.exerciseName}`,
-        action: { type: 'view-exercise', exerciseId: plateau.exerciseId, exerciseName: plateau.exerciseName },
+  const hero = plans.find(p => p.id === todayPlanId);
+  const stalled = detectPlateaus(recent);
+  const seen = new Set<string>();
+  for (const w of recent) {
+    const age = workoutDayAge(w, today);
+    if (age > 14) break;
+    for (const we of w.exercises) {
+      const id = we.exerciseId;
+      if (seen.has(id)) continue;
+      seen.add(id);
+      if (feeling !== 'usual' || highLoad(loads, id)) continue;
+      const suggestion = progressionTarget(we, unit, profile?.experience, coach);
+      if (!suggestion) continue;
+      const { sets, kg, min, raise, increase, target, reps, next } = suggestion;
+      const ex = resolveExercise(id);
+      const name = ex?.name ?? id;
+      const priority = hero?.exercises.some(e => e.exerciseId === id) ? 10 : 0;
+      const goal = profile?.goal?.some(g => /strength/i.test(g)) && ex?.type === 'Compound' ? 4 : 0;
+      offer(70 + priority + goal + (raise ? 5 : 0) - age, {
+        kind: 'overload', headline: `${name} · ${raise ? 'Try a small increase' : increase ? 'Consolidate your sets' : 'Build reps first'}`,
+        detail: `${formatUserWeightWithUnit(kg, unit)} × ${sets.map(s => s.reps).join(', ')} reps (goal ${we.targetReps}). ` +
+          (raise ? `Next time try ${formatWeightWithUnit(target, unit)} × ${min} if available and comfortable.` :
+            increase ? 'Keep the load until a smaller increment is available.' : `Keep the load. Aim for ${reps} reps on your lowest set.`),
+        cta: 'View exercise', action: { type: 'view-exercise', exerciseId: id, exerciseName: name },
+        overloadTarget: { weightKg: next, reps, unit },
       });
     }
   }
-
-  // ── Tier 8: Volume balance (< 6 sets per muscle group in past 7 days) ──
-  if (!usedKinds.has('volume-balance') && candidates.length < 4) {
-    const cutoff7d = now - 7 * 86400000;
-    const setsByMuscle = new Map<string, number>();
-    for (const w of workouts) {
-      if (safeTs(w) < cutoff7d) continue;
-      for (const we of w.exercises) {
-        const ex = EXERCISE_MAP[we.exerciseId];
-        if (!ex) continue;
-        const muscle = MUSCLE_LABEL[ex.muscleGroup] ?? ex.muscleGroup;
-        const done = we.sets.filter((s) => s.completed).length;
-        setsByMuscle.set(muscle, (setsByMuscle.get(muscle) ?? 0) + done);
-      }
-    }
-    // Find a muscle referenced in any plan that has low volume
-    for (const plan of plans) {
-      const label = MUSCLE_LABEL[plan.muscles[0] as MuscleGroup] ?? plan.muscles[0];
-      const weekSets = setsByMuscle.get(label) ?? 0;
-      if (weekSets > 0 && weekSets < 6) {
-        push({
-          kind: 'volume-balance',
-          headline: `${label} volume is below optimal this week.`,
-          detail: `Only ${weekSets} set${weekSets === 1 ? '' : 's'} logged this week — most research recommends 10–20 sets per muscle weekly.`,
-          cta: `Start ${plan.title}`,
-          action: { type: 'start-plan', planId: plan.id, planTitle: plan.title },
-        });
-        break;
-      }
-    }
+  for (const p of stalled) {
+    offer(83, { kind: 'plateau', headline: `${p.exerciseName} · Similar recent results`,
+      detail: `Estimated strength stayed within ${formatUserWeightWithUnit(p.spreadKg, unit)} across ${p.sessions} sessions. Compare effort, reps and rest before changing load.`,
+      cta: 'Review exercise', action: { type: 'view-exercise', exerciseId: p.exerciseId, exerciseName: p.exerciseName } });
   }
-
-  return candidates.slice(0, 4);
+  for (const r of prRadar(recent, 4)) {
+    if (r.pct < 85 || feeling !== 'usual' || highLoad(loads, r.exerciseId)) continue;
+    offer(61 + (r.pct - 85) / 2, { kind: 'pr-close', headline: `${r.exerciseName} · Near your best`,
+      detail: `Your best estimated 1RM in 21 days is ${r.pct}% of your all-time estimate.`,
+      pct: r.pct, cta: 'Compare sessions', action: { type: 'view-exercise', exerciseId: r.exerciseId, exerciseName: r.exerciseName } });
+  }
+  const result: NextMove[] = [];
+  const shown = new Set<string>();
+  for (const { move } of ranked.sort((a,b) => b.score - a.score)) {
+    const id = move.action.type === 'view-exercise' ? move.action.exerciseId : undefined;
+    if (result.some(m => m.kind === move.kind) || (id && shown.has(id))) continue;
+    if (id) shown.add(id);
+    result.push(move);
+    if (result.length === 4) break;
+  }
+  return result.length ? result : [{
+    kind: 'volume-balance', headline: 'Review your last session',
+    detail: 'Check your working sets and effort before choosing your next target.',
+    cta: 'View Progress', action: { type: 'view-progress' },
+  }];
 }
 
 /** Returns the top recommendation (backwards-compatible single-item wrapper). */
@@ -1145,7 +1125,7 @@ export function prRadar(workouts: Workout[], limit = 4): RadarItem[] {
   const seen = new Set<string>();
   for (const w of recent) {
     for (const we of w.exercises) {
-      if (seen.has(we.exerciseId)) continue;
+      if (seen.has(we.exerciseId) || !we.sets.some(workingSet)) continue;
       seen.add(we.exerciseId);
       const best = bestForExercise(workouts, we.exerciseId);
       const recentBest = bestForExercise(recent, we.exerciseId);
@@ -1179,12 +1159,14 @@ export interface Insight {
 export function generateInsights(workouts: Workout[], unit: 'kg' | 'lbs' = 'kg'): Insight[] {
   const insights: Insight[] = [];
   const recent = workoutsInLastDays(workouts, 42); // 6 weeks
-  const prev = workoutsInLastDays(workouts, 84).filter((w) => !recent.includes(w));
+  const prev = workoutsInLastDays(workouts, 84).filter(w => workoutDayAge(w) >= 42);
+  const currentGroups = volumeByMuscle(recent);
+  const priorGroups = volumeByMuscle(prev);
 
-  const pushing = volumeByMuscle(recent).filter((v) => ['Chest', 'Shoulders', 'Triceps'].includes(v.muscle)).reduce((s, v) => s + v.volume, 0);
-  const pulling = volumeByMuscle(recent).filter((v) => ['Back', 'Biceps'].includes(v.muscle)).reduce((s, v) => s + v.volume, 0);
-  const prevPushing = volumeByMuscle(prev).filter((v) => ['Chest', 'Shoulders', 'Triceps'].includes(v.muscle)).reduce((s, v) => s + v.volume, 0);
-  const prevPulling = volumeByMuscle(prev).filter((v) => ['Back', 'Biceps'].includes(v.muscle)).reduce((s, v) => s + v.volume, 0);
+  const pushing = currentGroups.filter((v) => ['Chest', 'Shoulders', 'Triceps'].includes(v.muscle)).reduce((s, v) => s + v.volume, 0);
+  const pulling = currentGroups.filter((v) => ['Back', 'Biceps'].includes(v.muscle)).reduce((s, v) => s + v.volume, 0);
+  const prevPushing = priorGroups.filter((v) => ['Chest', 'Shoulders', 'Triceps'].includes(v.muscle)).reduce((s, v) => s + v.volume, 0);
+  const prevPulling = priorGroups.filter((v) => ['Back', 'Biceps'].includes(v.muscle)).reduce((s, v) => s + v.volume, 0);
 
   if (prevPulling > 0 && prevPushing > 0) {
     const pushGrowth = (pushing - prevPushing) / prevPushing;
@@ -1193,14 +1175,14 @@ export function generateInsights(workouts: Workout[], unit: 'kg' | 'lbs' = 'kg')
       insights.push({
         icon: 'arrow-up-circle',
         title: 'Pull ahead',
-        body: 'Your pulling strength has increased faster than your pushing strength over the last 6 weeks.',
+        body: 'Your pulling volume has grown faster than your pushing volume over the last 6 weeks.',
         tone: 'up',
       });
     } else if (pushGrowth > pullGrowth + 0.05) {
       insights.push({
         icon: 'arrow-up-circle',
         title: 'Push ahead',
-        body: 'Your pushing strength has outpaced pulling over the last 6 weeks — keep the back work coming.',
+        body: 'Your pushing volume has outpaced pulling over the last 6 weeks — keep the back work coming.',
         tone: 'up',
       });
     }
@@ -1216,7 +1198,7 @@ export function generateInsights(workouts: Workout[], unit: 'kg' | 'lbs' = 'kg')
     insights.push({
       icon: 'alert-circle',
       title: 'Legs dropping',
-      body: `Your leg volume has dropped ${Math.round((1 - legsNow / legsPrev) * 100)}% compared with the previous month.`,
+      body: `Your leg volume has dropped ${Math.round((1 - legsNow / legsPrev) * 100)}% compared with the previous six weeks.`,
       tone: 'down',
     });
   }
@@ -1236,13 +1218,13 @@ export function generateInsights(workouts: Workout[], unit: 'kg' | 'lbs' = 'kg')
     });
   }
 
-  const bestMuscle = volumeByMuscle(recent)[0];
+  const bestMuscle = currentGroups[0];
   if (bestMuscle) {
     const vol = unit === 'lbs' ? Math.round(kgToLbs(bestMuscle.volume)) : bestMuscle.volume;
     insights.push({
       icon: 'flame',
-      title: 'Best performing muscle',
-      body: `${bestMuscle.muscle} leads your training with ${vol.toLocaleString()} ${unit} of volume this month.`,
+      title: 'Highest credited load',
+      body: `${bestMuscle.muscle} leads your training with ${vol.toLocaleString()} ${unit} of credited load in six weeks.`,
       tone: 'up',
     });
   }
@@ -1251,7 +1233,7 @@ export function generateInsights(workouts: Workout[], unit: 'kg' | 'lbs' = 'kg')
   insights.push({
     icon: 'calendar',
     title: 'Training frequency',
-    body: `You average ${freq} sessions per week — ${freq >= 3 ? 'a solid, consistent rhythm.' : 'try to reach 3 for steady progress.'}`,
+    body: `You average ${freq} sessions per week over the last four weeks.`,
     tone: freq >= 3 ? 'up' : 'flat',
   });
 
@@ -1299,9 +1281,9 @@ export function progressScore(i: LeaderboardInput): number {
     Math.min(i.prsThisMonth * 8, 16) +
     Math.min(i.streak * 4, 12) +
     Math.min(i.volumeKg / 4000, 8) +
-    Math.min(i.consistency, 16) +
-    Math.min(i.goalCompletion * 4, 8);
-  return Math.min(100, Math.round(s));
+    Math.min(i.consistency * 0.16, 16) +
+    Math.min(i.goalCompletion * 8, 8);
+  return Math.max(0, Math.min(100, Math.round(s)));
 }
 
 /**
@@ -1332,7 +1314,7 @@ export function previousSet(
   const canonicalId = resolved?.id ?? exerciseId;
   const isWeighted = exerciseInvolvesWeights(exerciseId);
 
-  const sorted = [...workouts].sort((a, b) => new Date(b.startTime).getTime() - new Date(a.startTime).getTime());
+  const sorted = [...workouts].sort((a, b) => safeTs(b) - safeTs(a));
   for (const w of sorted) {
     if (excludeWorkoutId && w.id === excludeWorkoutId) continue;
     const we = w.exercises.find((x) => {
@@ -1341,11 +1323,11 @@ export function previousSet(
       return xResolved?.id === canonicalId;
     });
     if (!we) continue;
-    const completedSets = we.sets.filter((st) => st.completed);
+    const completedSets = we.sets.filter(workingSet);
     if (completedSets.length === 0) continue;
 
     // 1. Match by setIndex or array position
-    let matched = completedSets.find((st) => st.setIndex === setIndex) ?? we.sets[setIndex - 1];
+    let matched = completedSets.find((st) => st.setIndex === setIndex) ?? completedSets[setIndex - 1];
 
     // 2. If no completed set at this index, fall back to the last completed set from this same session
     // so that all sets of the exercise stay populated and even!
@@ -1384,7 +1366,7 @@ export function previousSet(
 // ---------------------------------------------------------------------------
 
 export function workoutAgeInDays(w: Workout): number {
-  return Math.max(0, Math.floor((Date.now() - new Date(w.startTime).getTime()) / 86400000));
+  return Math.max(0, workoutDayAge(w));
 }
 
 export function formatCompact(n: number): string {
@@ -1537,19 +1519,19 @@ export function getSmartTodayPlan(
 
   // Sort workouts newest first
   const sortedWorkouts = [...workouts].sort(
-    (a, b) => new Date(b.startTime).getTime() - new Date(a.startTime).getTime(),
+    (a, b) => safeTs(b) - safeTs(a),
   );
 
   // 3. Check if user already completed a workout today (since local midnight)
   const todayStart = new Date();
   todayStart.setHours(0, 0, 0, 0);
   const workoutDoneToday = sortedWorkouts.find(
-    (w) => new Date(w.startTime).getTime() >= todayStart.getTime(),
+    (w) => workoutDayAge(w, todayStart) === 0,
   );
 
   const lastCompleted = sortedWorkouts[0];
   const daysSinceLast = lastCompleted
-    ? (Date.now() - new Date(lastCompleted.startTime).getTime()) / 86400000
+    ? workoutDayAge(lastCompleted)
     : 999;
   const isLongLayoff = daysSinceLast > 14 && !!lastCompleted;
 

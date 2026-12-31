@@ -7,11 +7,11 @@ import { ActivityIndicator, Modal, Platform, Pressable, StyleSheet, View } from 
 import { ProgressRing } from '../../components/ring';
 import { T } from '../../components/Text';
 import { AchievementBadge, Avatar, toast } from '../../components/misc';
-import { Button, Card, Icon, ProgressBar, Row, Screen, Section, Tag } from '../../components/ui';
+import { Button, Card, Icon, Row, Screen, Section, Tag } from '../../components/ui';
 import { MotionReveal } from '../../motion';
 import { EXERCISE_MAP } from '../../data/exercises';
 import { computeAchievements } from '../../lib/achievements';
-import { currentStreak, detectPRs, longestStreak, totalVolume, volumeByMuscle, workoutsInLastDays, workoutStats } from '../../lib/stats';
+import { currentStreak, recordEvents, longestStreak, totalVolume, volumeByMuscle, workoutsInLastDays, workoutStats } from '../../lib/stats';
 import { toUserVolume, formatUserWeightWithUnit } from '../../lib/units';
 import { useAuth } from '../../store/useAuth';
 import { usePulse } from '../../store/useStore';
@@ -27,7 +27,6 @@ export default function ProfileScreen() {
   const setProfile = usePulse((s) => s.setProfile);
   const user = useAuth((s) => s.user);
   const workouts = usePulse((s) => s.workouts);
-  const plans = usePulse((s) => s.plans);
   const favorites = usePulse((s) => s.favorites);
   const measurements = usePulse((s) => s.measurements);
   const weightUnit = usePulse((s) => s.weightUnit);
@@ -87,14 +86,13 @@ export default function ProfileScreen() {
   const bestStreak = longestStreak(workouts);
   const volume = totalVolume(workouts);
   const userVolume = toUserVolume(volume, weightUnit);
-  const sets = workouts.reduce((s, w) => s + workoutStats(w).sets, 0);
   const monthWorkouts = workoutsInLastDays(workouts, 30);
   const monthVolume = totalVolume(monthWorkouts);
   const userMonthVolume = toUserVolume(monthVolume, weightUnit);
   const monthSets = monthWorkouts.reduce((s, w) => s + workoutStats(w).sets, 0);
-  const monthlyTarget = Math.max(8, plans.length > 0 ? plans.length * 4 : 12);
+  const monthlyTarget = Math.max(1, Math.round((profile?.frequencyPerWeek || 3) * 30 / 7));
   const monthProgress = Math.min(100, Math.round((monthWorkouts.length / monthlyTarget) * 100));
-  const prCount = workouts.reduce((n, w) => n + detectPRs(w, workouts).length, 0);
+  const prCount = recordEvents(workouts).length;
 
   // exercise-based achievements, shared with the full gallery
   const achievements = computeAchievements(workouts, weightUnit);
@@ -150,7 +148,7 @@ export default function ProfileScreen() {
           {profile?.name ?? 'Athlete'}
         </T>
         <T variant="small" dim style={{ marginTop: 2 }}>
-          {profile?.experience ?? 'Beginner'} · {profile?.trainingAgeMonths ?? 3} months training · Goal: {profile?.goal.join(', ') ?? 'Get Stronger'}
+          {profile?.experience ?? 'Beginner'}{profile?.trainingAgeMonths ? ` · ${profile.trainingAgeMonths} months training` : ''} · Goal: {profile?.goal.join(', ') ?? 'Get Stronger'}
         </T>
         <Row gap={spacing.lg} style={{ marginTop: spacing.lg }}>
           <HeaderStat label="Longest" value={`${bestStreak}d`} accent />
@@ -257,12 +255,12 @@ export default function ProfileScreen() {
       </Section>
 
       {/* monthly progress ring */}
-      <Section title="This Month">
+      <Section title="Last 30 days">
         <Card style={{ padding: spacing.lg }}>
           <Row align="space-between">
             <View style={{ flex: 1 }}>
               <T variant="label" dim>
-                Monthly Volume
+                Working volume
               </T>
               <T variant="numLg" style={{ marginTop: 4 }}>
                 {userMonthVolume >= 1000 ? `${(userMonthVolume / 1000).toFixed(1)}k` : `${Math.round(userMonthVolume)}`}
@@ -320,7 +318,7 @@ export default function ProfileScreen() {
                   <Icon name="trending-up" size={16} color={colors.success} />
                 </View>
                 <View>
-                  <T variant="bodySemi">Strongest: {strongest.muscle}</T>
+                  <T variant="bodySemi">Most load · {strongest.muscle}</T>
                   <T variant="small" dim style={{ fontSize: 12 }}>
                     {Math.round(toUserVolume(strongest.volume, weightUnit)).toLocaleString()} {weightUnit} volume
                   </T>
@@ -335,9 +333,9 @@ export default function ProfileScreen() {
                   <Icon name="alert-circle-outline" size={16} color={colors.orange} />
                 </View>
                 <View>
-                  <T variant="bodySemi">Needs attention: {weakest.muscle}</T>
+                  <T variant="bodySemi">Least load · {weakest.muscle}</T>
                   <T variant="small" dim style={{ fontSize: 12 }}>
-                    {Math.round(toUserVolume(weakest.volume, weightUnit)).toLocaleString()} {weightUnit} volume — add a dedicated day
+                    {Math.round(toUserVolume(weakest.volume, weightUnit)).toLocaleString()} {weightUnit} volume in 60 days
                   </T>
                 </View>
               </Row>

@@ -205,24 +205,24 @@ export async function syncUserDataFromCloud(userId: string): Promise<boolean> {
 
   try {
     // 1. Fetch Profile
-    const { data: profileRow } = await (supabase.from('profiles') as any)
+    const profileRowQuery = (supabase.from('profiles') as any)
       .select('*')
       .eq('id', userId)
       .maybeSingle();
 
     // 2. Fetch Measurements
-    const { data: measurementsData } = await (supabase.from('body_measurements') as any)
+    const measurementsDataQuery = (supabase.from('body_measurements') as any)
       .select('*')
       .eq('user_id', userId)
       .order('measured_at', { ascending: true });
 
     // 3. Fetch Favorites
-    const { data: favoritesData } = await (supabase.from('user_favorite_exercises') as any)
+    const favoritesDataQuery = (supabase.from('user_favorite_exercises') as any)
       .select('exercise_id')
       .eq('user_id', userId);
 
     // 4. Fetch Manual PRs
-    const { data: prsData } = await (supabase.from('manual_prs') as any)
+    const prsDataQuery = (supabase.from('manual_prs') as any)
       .select('*')
       .eq('user_id', userId)
       .order('date', { ascending: false });
@@ -266,7 +266,6 @@ export async function syncUserDataFromCloud(userId: string): Promise<boolean> {
       workoutsQuery = workoutsQuery.order('started_at', { ascending: false });
     }
 
-    const { data: workoutsData } = await workoutsQuery;
 
     // 6. Fetch User Workout Plans
     // `sort_order` ships with migration 20261001000001. When a release depends
@@ -305,9 +304,18 @@ export async function syncUserDataFromCloud(userId: string): Promise<boolean> {
         )
       `;
 
-    const plansResult = await (supabase.from('workout_plans') as any)
+    const plansQuery = (supabase.from('workout_plans') as any)
       .select(PLAN_SELECT)
       .eq('user_id', userId);
+    // Independent reads share the same account snapshot. Preserve the legacy
+    // plan fallback below and only merge after every query has settled.
+    const [
+      { data: profileRow }, { data: measurementsData }, { data: favoritesData },
+      { data: prsData }, { data: workoutsData }, plansResult,
+    ] = await Promise.all([
+      profileRowQuery, measurementsDataQuery, favoritesDataQuery, prsDataQuery,
+      workoutsQuery, plansQuery,
+    ]);
     let plansData = plansResult.data;
     let plansErr = plansResult.error;
 
