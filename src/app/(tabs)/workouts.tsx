@@ -8,7 +8,7 @@ import { Image, Linking, Pressable, ScrollView, StyleSheet, View } from 'react-n
 import { T } from '../../components/Text';
 import { BottomSheet, EmptyState, toast } from '../../components/misc';
 import { ExerciseThumb, planIcon } from '../../components/muscle-icon';
-import { Button, Card, Chip, Row, Screen, Segmented, Tag } from '../../components/ui';
+import { Button, Card, Chip, horizontalSwipeLockProps, Row, Screen, Segmented, Tag } from '../../components/ui';
 import { DraggablePlanList } from '../../components/draggable-plan-list';
 import { AnimatedChevron, CollapsibleContent, animateLayout } from '../../components/collapsible';
 import { MotionReveal } from '../../motion';
@@ -655,13 +655,20 @@ function FilterLine<TValue extends string | number>({ label, options, value, onC
   return (
     <View style={{ gap: 6 }}>
       <T variant="micro" dim>{label}</T>
-      <Row gap={6} wrap>
+      <ScrollView
+        horizontal
+        nestedScrollEnabled
+        showsHorizontalScrollIndicator={false}
+        {...(horizontalSwipeLockProps as any)}
+        {...({ 'data-horizontal-scroll': 'true' } as any)}
+        style={{ flexGrow: 0 }}
+        contentContainerStyle={{ gap: 6, paddingRight: 8, alignItems: 'center' }}>
         <Chip label="All" selected={value == null} onPress={() => onChange()} />
         {options.map(option => (
           <Chip key={option} label={String(option)} selected={value === option}
             onPress={() => onChange(value === option ? undefined : option)} />
         ))}
-      </Row>
+      </ScrollView>
     </View>
   );
 }

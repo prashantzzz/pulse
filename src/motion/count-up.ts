@@ -81,8 +81,14 @@ export function useCountUp(value: ReactNode, enabled: boolean, nodeRef?: RefObje
     let io: IntersectionObserver | null = null;
     let listener: string | null = null;
 
+    let fallback: ReturnType<typeof setTimeout> | null = null;
+
     const start = () => {
       if (dead) return;
+      if (fallback) {
+        clearTimeout(fallback);
+        fallback = null;
+      }
       if (from === parsed.value) {
         s.settled = true;
         s.last = parsed.value;
@@ -118,7 +124,7 @@ export function useCountUp(value: ReactNode, enabled: boolean, nodeRef?: RefObje
       });
     };
 
-    const fallback = setTimeout(start, 3000);
+    fallback = setTimeout(start, 3000);
 
     if (nodeRef && Platform.OS === 'web' && typeof IntersectionObserver !== 'undefined') {
       const node = nodeRef.current as HTMLElement | null;
@@ -150,7 +156,10 @@ export function useCountUp(value: ReactNode, enabled: boolean, nodeRef?: RefObje
     return () => {
       dead = true;
       if (s.runKey === runKey) s.runKey = '';
-      clearTimeout(fallback);
+      if (fallback) {
+        clearTimeout(fallback);
+        fallback = null;
+      }
       if (raf) cancelAnimationFrame(raf);
       io?.disconnect();
       if (listener) {

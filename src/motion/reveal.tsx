@@ -66,11 +66,24 @@ export function MotionReveal({
     }
 
     let alive = true;
+    let played = false;
     let raf = 0;
     let io: IntersectionObserver | null = null;
+    let fallback: ReturnType<typeof setTimeout> | null = null;
 
     const play = () => {
-      if (!alive) return;
+      if (!alive || played) return;
+      played = true;
+      if (fallback) {
+        clearTimeout(fallback);
+        fallback = null;
+      }
+      if (raf) {
+        cancelAnimationFrame(raf);
+        raf = 0;
+      }
+      io?.disconnect();
+      io = null;
       const t = timingRef.current;
       const stale = Date.now() - (t?.at ?? Date.now()) > 900;
       const delayMs = stale ? Math.min(t?.delay ?? 0, MOTION.staleDelayMs) : t?.delay ?? 0;
@@ -85,7 +98,7 @@ export function MotionReveal({
       }).start();
     };
 
-    const fallback = setTimeout(play, 3000);
+    fallback = setTimeout(play, 3000);
 
     if (observe && Platform.OS === 'web' && typeof IntersectionObserver !== 'undefined') {
       const node = hostRef.current as HTMLElement | null;
@@ -107,20 +120,18 @@ export function MotionReveal({
           );
           io.observe(node);
         }
-        return () => {
-          alive = false;
-          clearTimeout(fallback);
-          if (raf) cancelAnimationFrame(raf);
-          io?.disconnect();
-          progress.stopAnimation();
-        };
       }
     }
+    if (!raf && !io) {
+      raf = requestAnimationFrame(play);
+    }
 
-    raf = requestAnimationFrame(play);
     return () => {
       alive = false;
-      clearTimeout(fallback);
+      if (fallback) {
+        clearTimeout(fallback);
+        fallback = null;
+      }
       if (raf) cancelAnimationFrame(raf);
       io?.disconnect();
       progress.stopAnimation();
