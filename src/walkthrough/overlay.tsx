@@ -32,16 +32,19 @@ function clampHole(rect: WalkthroughRect, winW: number, winH: number, pad = 6) {
 function DimBlock({
   style,
   onPress,
+  dim = true,
 }: {
   style: object;
   onPress?: () => void;
+  /** When false the block is an invisible touch shield (keeps the spotlight lit). */
+  dim?: boolean;
 }) {
   return (
     <Pressable
       accessible={false}
       importantForAccessibility="no-hide-descendants"
       onPress={onPress ?? (() => {})}
-      style={[styles.dim, style]}
+      style={[dim && styles.dim, style]}
     />
   );
 }
@@ -68,12 +71,12 @@ export function WalkthroughOverlay() {
     return () => sub.remove();
   }, [active, back]);
 
-  // Periodically nudge measurements while active so layout shifts/scroll settle.
+  // Re-measure after viewport changes (e.g. rotation). Layout changes on the
+  // target itself trigger measurements through WalkthroughTarget.onLayout.
   useEffect(() => {
     if (!active) return;
-    const timer = setInterval(() => refreshTarget(), 1400);
-    return () => clearInterval(timer);
-  }, [active, refreshTarget]);
+    refreshTarget();
+  }, [active, winW, winH, refreshTarget]);
 
   if (!active || !step) return null;
 
@@ -111,7 +114,10 @@ export function WalkthroughOverlay() {
   return (
     <View pointerEvents="box-none" style={styles.root}>
       {!hasHole ? (
-        <DimBlock style={FULL_INSET} />
+        // No dim while the target is being measured or scrolled into view: the
+        // screen transition/scroll stays clearly visible, while an invisible
+        // shield still blocks accidental background taps.
+        <DimBlock dim={false} style={FULL_INSET} />
       ) : (
         hole && (
           <>
@@ -126,21 +132,13 @@ export function WalkthroughOverlay() {
               <DimBlock style={{ left: hole.x + hole.w, top: hole.y, right: 0, height: hole.h }} />
             ) : null}
             {!step.interactive ? (
-              <DimBlock style={{ left: hole.x, top: hole.y, width: hole.w, height: hole.h }} />
+              // Invisible blocker: keeps background taps off the lit target
+              // without putting any dim layer over it.
+              <DimBlock
+                dim={false}
+                style={{ left: hole.x, top: hole.y, width: hole.w, height: hole.h }}
+              />
             ) : null}
-            <View
-              pointerEvents="none"
-              style={[
-                styles.highlight,
-                {
-                  left: hole.x,
-                  top: hole.y,
-                  width: hole.w,
-                  height: hole.h,
-                  borderColor: colors.accent,
-                },
-              ]}
-            />
           </>
         )
       )}
@@ -241,13 +239,7 @@ const styles = StyleSheet.create({
   },
   dim: {
     position: 'absolute',
-    backgroundColor: 'rgba(5, 7, 10, 0.82)',
-  },
-  highlight: {
-    position: 'absolute',
-    borderWidth: 2,
-    borderRadius: 16,
-    backgroundColor: 'transparent',
+    backgroundColor: 'rgba(5, 7, 10, 0.8)',
   },
   card: {
     position: 'absolute',

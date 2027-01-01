@@ -476,6 +476,7 @@ export default function RootLayout() {
         <Stack.Screen name="workout/[id]" options={{ animation: 'slide_from_bottom', gestureEnabled: true }} />
         <Stack.Screen name="workout/[id]/summary" options={{ animation: 'fade', gestureEnabled: true }} />
         <Stack.Screen name="gym-mode" options={{ animation: 'fade' }} />
+        <Stack.Screen name="settings" options={{ animation: 'slide_from_right', gestureEnabled: true }} />
         <Stack.Screen name="privacy" options={{ animation: 'slide_from_right' }} />
         <Stack.Screen name="terms" options={{ animation: 'slide_from_right' }} />
       </Stack>

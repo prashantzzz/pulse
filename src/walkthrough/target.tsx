@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, type ReactNode, type RefObject } from 'react';
+import React, { useCallback, useEffect, useRef, type ReactNode, type RefObject } from 'react';
 import { Dimensions, ScrollView, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import {
@@ -86,8 +86,19 @@ export function useWalkthroughScroll(
   const { refreshTarget } = useWalkthroughActions();
   const offsetRef = useRef(0);
   const lastKeyRef = useRef('');
+  const animationRef = useRef<{ cancel: () => void } | null>(null);
+  const refreshTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const topMargin = opts?.topMargin ?? 92;
   const bottomMargin = opts?.bottomMargin ?? 160;
+
+  const cancelAnimation = useCallback(() => {
+    animationRef.current?.cancel();
+    animationRef.current = null;
+    if (refreshTimerRef.current) {
+      clearTimeout(refreshTimerRef.current);
+      refreshTimerRef.current = null;
+    }
+  }, []);
 
   useEffect(() => {
     if (!step || !targetRect) {
@@ -113,11 +124,48 @@ export function useWalkthroughScroll(
       return;
     }
     lastKeyRef.current = key;
-    const nextY = Math.max(0, offsetRef.current + delta);
-    scrollRef.current?.scrollTo?.({ y: nextY, animated: true });
-    const timer = setTimeout(() => refreshTarget(), 420);
-    return () => clearTimeout(timer);
-  }, [step, targetRect, refreshTarget, scrollRef, topMargin, bottomMargin]);
+
+    const startY = offsetRef.current;
+    const endY = Math.max(0, startY + delta);
+    const distance = Math.abs(endY - startY);
+    if (distance < 1) return;
+
+    cancelAnimation();
+    // Smooth eased scroll animation (works consistently on native and web).
+    const duration = Math.round(Math.min(560, Math.max(300, 300 + Math.min(240, distance * 0.45))));
+    const startedAt = { value: -1 };
+    let raf = 0;
+    let cancelled = false;
+    const easeOutCubic = (t: number) => 1 - Math.pow(1 - t, 3);
+    const tick = (now: number) => {
+      if (cancelled) return;
+      if (startedAt.value < 0) startedAt.value = now;
+      const progress = Math.min(1, (now - startedAt.value) / duration);
+      const y = startY + (endY - startY) * easeOutCubic(progress);
+      offsetRef.current = y;
+      scrollRef.current?.scrollTo?.({ y, animated: false });
+      if (progress < 1) {
+        raf = requestAnimationFrame(tick);
+      } else {
+        animationRef.current = null;
+        refreshTimerRef.current = setTimeout(() => {
+          refreshTimerRef.current = null;
+          refreshTarget();
+        }, 70);
+      }
+    };
+
+    raf = requestAnimationFrame(tick);
+    animationRef.current = {
+      cancel: () => {
+        cancelled = true;
+        if (raf) cancelAnimationFrame(raf);
+      },
+    };
+  }, [step, targetRect, refreshTarget, scrollRef, topMargin, bottomMargin, cancelAnimation]);
+
+  // Cancel in-flight scrolling when the step changes or the screen unmounts.
+  useEffect(() => () => cancelAnimation(), [step?.id, cancelAnimation]);
 
   return {
     onScroll: (event: { nativeEvent: { contentOffset: { y: number } } }) => {

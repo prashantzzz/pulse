@@ -256,18 +256,28 @@ export function WalkthroughProvider({
     [clearRetries, measureTarget],
   );
 
-  const finishTour = useCallback(() => {
+  const finishTour = useCallback((returnHome = false) => {
     activeRef.current = false;
     stepIndexRef.current = 0;
     suppressedRef.current = true;
     clearRetries();
     store.setSnapshot({ active: false, stepIndex: 0, targetRect: null });
     markWalkthroughSeen().catch(() => {});
-  }, [clearRetries, store]);
+    if (returnHome) {
+      const nav = router as typeof router & { dismissTo?: (href: never) => void };
+      if (typeof nav.dismissTo === 'function') {
+        // Pop Settings back to the tab shell and land on Home without leaving
+        // a duplicate tab screen in the root stack.
+        nav.dismissTo('/(tabs)/home' as never);
+      } else {
+        router.replace('/(tabs)/home' as never);
+      }
+    }
+  }, [clearRetries, router, store]);
 
   const close = useCallback(() => {
     if (!activeRef.current) return;
-    finishTour();
+    finishTour(false);
   }, [finishTour]);
 
   const goToStep = useCallback(
@@ -296,7 +306,7 @@ export function WalkthroughProvider({
   const next = useCallback(() => {
     if (!activeRef.current) return;
     if (stepIndexRef.current >= WALKTHROUGH_STEPS.length - 1) {
-      finishTour();
+      finishTour(true);
       return;
     }
     goToStep(stepIndexRef.current + 1);
@@ -305,7 +315,7 @@ export function WalkthroughProvider({
   const back = useCallback(() => {
     if (!activeRef.current) return;
     if (stepIndexRef.current <= 0) {
-      finishTour();
+      finishTour(false);
       return;
     }
     goToStep(stepIndexRef.current - 1);

@@ -172,6 +172,7 @@ export function BodyView({
 
   return (
     <>
+      <WalkthroughTarget id="progress-body-map">
       <Card style={{ padding: spacing.lg }}>
         <Row align="space-between">
           <View>
@@ -193,52 +194,51 @@ export function BodyView({
           <T variant="small" dim style={{ marginTop: spacing.sm }}>
             Primary sets count once, supporting sets count half. Tap a muscle for details.
           </T>
-          <WalkthroughTarget id="progress-body-map">
-            <MuscleMap
-              intensity={resolveBodyHeatmapIntensity(intensity, showDemoHeatmap)}
-              selected={selMuscle}
-              selectedSlug={selSlug}
-              onSelect={setSelMuscle}
-              onSelectSlug={(slug, group) => {
-                setSelSlug(slug);
-                setSelMuscle(group);
-              }}
-              height={280}
-              gender={profile?.gender ?? 'male'}
-            />
-            {showDemoHeatmap && selMuscle ? (
-              <View style={styles.demoDetail} pointerEvents="none">
-                <Row align="space-between">
-                  <T variant="smallSemi" accent numberOfLines={1} style={{ flex: 1 }}>
-                    {displayTitle}
+          <MuscleMap
+            intensity={resolveBodyHeatmapIntensity(intensity, showDemoHeatmap)}
+            selected={selMuscle}
+            selectedSlug={selSlug}
+            onSelect={setSelMuscle}
+            onSelectSlug={(slug, group) => {
+              setSelSlug(slug);
+              setSelMuscle(group);
+            }}
+            height={280}
+            gender={profile?.gender ?? 'male'}
+          />
+          {showDemoHeatmap && selMuscle ? (
+            <View style={styles.demoDetail} pointerEvents="none">
+              <Row align="space-between">
+                <T variant="smallSemi" accent numberOfLines={1} style={{ flex: 1 }}>
+                  {displayTitle}
+                </T>
+                <View style={[progressStyles.deltaBadge, { backgroundColor: efficiencyBg, borderRadius: radius.pill }]}>
+                  <T variant="micro" style={{ color: efficiencyColor, fontWeight: '700' }}>
+                    {shownSets === 0
+                      ? 'No sets'
+                      : efficiency.level === 3
+                        ? 'Higher volume'
+                        : efficiency.level === 2
+                          ? 'Moderate volume'
+                          : 'Lower volume'}
                   </T>
-                  <View style={[progressStyles.deltaBadge, { backgroundColor: efficiencyBg, borderRadius: radius.pill }]}>
-                    <T variant="micro" style={{ color: efficiencyColor, fontWeight: '700' }}>
-                      {shownSets === 0
-                        ? 'No sets'
-                        : efficiency.level === 3
-                          ? 'Higher volume'
-                          : efficiency.level === 2
-                            ? 'Moderate volume'
-                            : 'Lower volume'}
-                    </T>
-                  </View>
-                </Row>
-                <T variant="micro" dim style={{ marginTop: 4 }}>
-                  {shownSets} set credits · {Math.round(toUserVolume(shownVolume, weightUnit)).toLocaleString()}{' '}
-                  {weightUnit} load · {shownWeekly.toFixed(1)} avg sets/wk
-                </T>
-                <T variant="micro" accent style={{ marginTop: 4 }}>
-                  Tutorial preview — tap another muscle or Next to continue
-                </T>
-              </View>
-            ) : null}
-          </WalkthroughTarget>
+                </View>
+              </Row>
+              <T variant="micro" dim style={{ marginTop: 4 }}>
+                {shownSets} set credits · {Math.round(toUserVolume(shownVolume, weightUnit)).toLocaleString()}{' '}
+                {weightUnit} load · {shownWeekly.toFixed(1)} avg sets/wk
+              </T>
+              <T variant="micro" accent style={{ marginTop: 4 }}>
+                Tutorial preview — tap another muscle or Next to continue
+              </T>
+            </View>
+          ) : null}
         </View>
         <View style={{ marginTop: spacing.md, alignItems: 'center' }}>
           <MuscleLegend />
         </View>
       </Card>
+      </WalkthroughTarget>
 
       {selMuscle && !showDemoHeatmap ? (
         <Card gradient="charcoal" style={{ padding: spacing.lg }}>

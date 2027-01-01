@@ -21,7 +21,7 @@ import { pickAndCropAvatar, pickRawAvatarImage, removeAvatarImage, uploadAvatarI
 import { AvatarCropModal } from '../../components/avatar-crop-modal';
 import { WalkthroughTarget, useWalkthroughScroll } from '../../walkthrough/target';
 
-const PROFILE_WALKTHROUGH_STEPS = ['profile-header', 'profile-bmi', 'profile-last30'] as const;
+const PROFILE_WALKTHROUGH_STEPS = ['profile-header', 'profile-health'] as const;
 
 export default function ProfileScreen() {
   useAccent();
@@ -39,7 +39,8 @@ export default function ProfileScreen() {
   const [cropImageUri, setCropImageUri] = useState<string | null>(null);
   const screenScrollRef = useRef<ScrollView>(null);
   const walkthroughScrollProps = useWalkthroughScroll(screenScrollRef, PROFILE_WALKTHROUGH_STEPS, {
-    bottomMargin: 150,
+    topMargin: 70,
+    bottomMargin: 240,
   });
 
   const handleSaveCroppedAvatar = async (picked: PickedImageResult) => {
@@ -170,8 +171,8 @@ export default function ProfileScreen() {
       </WalkthroughTarget>
       </MotionReveal>
 
-      {/* body metrics & bmi */}
-      <WalkthroughTarget id="profile-bmi">
+      {/* body metrics, bmi & monthly progress */}
+      <WalkthroughTarget id="profile-health">
       <Section title="Body & Health Metrics" action={profile?.heightCm ? 'Update' : 'Set Up'} onAction={() => router.push('/measure' as never)}>
         {!profile?.heightCm ? (
           <Card style={{ padding: spacing.lg, gap: spacing.md }}>
@@ -265,10 +266,8 @@ export default function ProfileScreen() {
           </Card>
         )}
       </Section>
-      </WalkthroughTarget>
 
       {/* monthly progress ring */}
-      <WalkthroughTarget id="profile-last30">
       <Section title="Last 30 days">
         <Card style={{ padding: spacing.lg }}>
           <Row align="space-between">

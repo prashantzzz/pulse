@@ -39,7 +39,8 @@ export default function ProgressScreen() {
   const walkthroughStep = useWalkthroughStepForScreen('progress');
   const scrollRef = useRef<ScrollView>(null);
   const walkthroughScrollProps = useWalkthroughScroll(scrollRef, PROGRESS_WALKTHROUGH_STEPS, {
-    // Leave room below the body map for the tour popup so muscles stay tappable.
+    // Align the tall heatmap card toward the top and keep room for the tour popup.
+    topMargin: 70,
     bottomMargin: 360,
   });
 
