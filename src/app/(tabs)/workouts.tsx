@@ -62,7 +62,9 @@ export default function WorkoutsScreen() {
 
   const scrollRef = useRef<ScrollView>(null);
   const scrollOffsetRef = useRef(0);
-  const walkthroughScrollProps = useWalkthroughScroll(scrollRef, WORKOUTS_WALKTHROUGH_STEPS);
+  const walkthroughScrollProps = useWalkthroughScroll(scrollRef, WORKOUTS_WALKTHROUGH_STEPS, {
+    bottomMargin: 350,
+  });
   // Maximum scrollable offset (content − viewport), kept in sync so the drag
   // list can clamp auto-scroll targets to the real end of the page.
   const scrollLimitRef = useRef(0);

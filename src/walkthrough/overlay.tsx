@@ -12,7 +12,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { T } from '../components/Text';
 import { colors, radius, spacing, useAccent } from '../theme';
-import { useWalkthrough, useWalkthroughTargetRect, type WalkthroughRect } from './context';
+import { useWalkthrough, type WalkthroughRect } from './context';
 
 const FULL_INSET = { position: 'absolute' as const, top: 0, left: 0, right: 0, bottom: 0 };
 
@@ -48,8 +48,8 @@ function DimBlock({
 
 export function WalkthroughOverlay() {
   useAccent();
-  const { active, stepIndex, step, totalSteps, next, back, close } = useWalkthrough();
-  const { targetRect, refreshTarget } = useWalkthroughTargetRect();
+  const { active, stepIndex, step, totalSteps, targetRect, next, back, close, refreshTarget } =
+    useWalkthrough();
   const { width: winW, height: winH } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const stepId = step?.id ?? '';

@@ -206,6 +206,33 @@ export function BodyView({
               height={280}
               gender={profile?.gender ?? 'male'}
             />
+            {showDemoHeatmap && selMuscle ? (
+              <View style={styles.demoDetail} pointerEvents="none">
+                <Row align="space-between">
+                  <T variant="smallSemi" accent numberOfLines={1} style={{ flex: 1 }}>
+                    {displayTitle}
+                  </T>
+                  <View style={[progressStyles.deltaBadge, { backgroundColor: efficiencyBg, borderRadius: radius.pill }]}>
+                    <T variant="micro" style={{ color: efficiencyColor, fontWeight: '700' }}>
+                      {shownSets === 0
+                        ? 'No sets'
+                        : efficiency.level === 3
+                          ? 'Higher volume'
+                          : efficiency.level === 2
+                            ? 'Moderate volume'
+                            : 'Lower volume'}
+                    </T>
+                  </View>
+                </Row>
+                <T variant="micro" dim style={{ marginTop: 4 }}>
+                  {shownSets} set credits · {Math.round(toUserVolume(shownVolume, weightUnit)).toLocaleString()}{' '}
+                  {weightUnit} load · {shownWeekly.toFixed(1)} avg sets/wk
+                </T>
+                <T variant="micro" accent style={{ marginTop: 4 }}>
+                  Tutorial preview — tap another muscle or Next to continue
+                </T>
+              </View>
+            ) : null}
           </WalkthroughTarget>
         </View>
         <View style={{ marginTop: spacing.md, alignItems: 'center' }}>
@@ -213,7 +240,7 @@ export function BodyView({
         </View>
       </Card>
 
-      {selMuscle ? (
+      {selMuscle && !showDemoHeatmap ? (
         <Card gradient="charcoal" style={{ padding: spacing.lg }}>
           <Row align="space-between">
             <T variant="h3">{displayTitle}</T>
@@ -384,6 +411,15 @@ function RisingWeightBar({ index, height, color }: { index: number; height: numb
 }
 
 const styles = StyleSheet.create({
+  demoDetail: {
+    marginTop: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    borderRadius: radius.md,
+    backgroundColor: colors.surface2,
+    borderWidth: 1,
+    borderColor: `${colors.accent}33`,
+  },
   recencyRow: {
     flexDirection: 'row',
     alignItems: 'center',

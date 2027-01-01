@@ -461,12 +461,15 @@ describe('Active Routine Replacement & Smart Sequencing Regression', () => {
     expect(res1.plan?.title).toBe('Upper A');
 
     // Case 2: User completed 'Upper A' yesterday -> smart plan sequences to Day 2 ('Lower A')
+    const yesterdayNoon = new Date();
+    yesterdayNoon.setDate(yesterdayNoon.getDate() - 1);
+    yesterdayNoon.setHours(12, 0, 0, 0);
     const completedYesterday: Workout = {
       id: 'w-yesterday',
       title: 'Upper A',
       description: '',
-      startTime: new Date(Date.now() - 24 * 3600 * 1000).toISOString(),
-      endTime: new Date(Date.now() - 23 * 3600 * 1000).toISOString(),
+      startTime: new Date(yesterdayNoon.getTime() - 3600 * 1000).toISOString(),
+      endTime: yesterdayNoon.toISOString(),
       exercises: [],
     };
 

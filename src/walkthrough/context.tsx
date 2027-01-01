@@ -6,6 +6,7 @@ import React, {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type ReactNode,
 } from 'react';
 import { useRouter } from 'expo-router';
@@ -22,60 +23,152 @@ export interface WalkthroughRect {
 
 export type TargetMeasure = (cb: (rect: WalkthroughRect | null) => void) => void;
 
-interface WalkthroughContextValue {
+interface WalkthroughSnapshot {
   active: boolean;
   stepIndex: number;
   step: WalkthroughStep | null;
   totalSteps: number;
+  targetRect: WalkthroughRect | null;
+}
+
+interface WalkthroughActions {
   next: () => void;
   back: () => void;
   close: () => void;
+  refreshTarget: () => void;
   registerTarget: (id: string, measure: TargetMeasure) => () => void;
   notifyTargetLayout: (id: string) => void;
 }
 
-interface WalkthroughRectContextValue {
-  targetRect: WalkthroughRect | null;
-  refreshTarget: () => void;
+export interface WalkthroughContextValue extends WalkthroughSnapshot, WalkthroughActions {}
+
+interface WalkthroughStore {
+  getSnapshot: () => WalkthroughSnapshot;
+  subscribe: (listener: () => void) => () => void;
+  setSnapshot: (patch: Partial<Pick<WalkthroughSnapshot, 'active' | 'stepIndex' | 'targetRect'>>) => void;
+}
+
+function createWalkthroughStore(): WalkthroughStore {
+  let snapshot: WalkthroughSnapshot = {
+    active: false,
+    stepIndex: 0,
+    step: null,
+    totalSteps: WALKTHROUGH_STEPS.length,
+    targetRect: null,
+  };
+  const listeners = new Set<() => void>();
+
+  return {
+    getSnapshot: () => snapshot,
+    subscribe: (listener) => {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+    setSnapshot: (patch) => {
+      const nextActive = patch.active ?? snapshot.active;
+      const nextIndex = patch.stepIndex ?? snapshot.stepIndex;
+      const nextRect = patch.targetRect !== undefined ? patch.targetRect : snapshot.targetRect;
+      if (
+        nextActive === snapshot.active &&
+        nextIndex === snapshot.stepIndex &&
+        nextRect === snapshot.targetRect
+      ) {
+        return;
+      }
+      snapshot = {
+        active: nextActive,
+        stepIndex: nextIndex,
+        step: nextActive ? WALKTHROUGH_STEPS[nextIndex] ?? null : null,
+        totalSteps: WALKTHROUGH_STEPS.length,
+        targetRect: nextRect,
+      };
+      listeners.forEach((listener) => listener());
+    },
+  };
 }
 
 const noop = () => {};
-const WalkthroughContext = createContext<WalkthroughContextValue>({
+const fallbackSnapshot: WalkthroughSnapshot = {
   active: false,
   stepIndex: 0,
   step: null,
   totalSteps: WALKTHROUGH_STEPS.length,
+  targetRect: null,
+};
+const fallbackStore: WalkthroughStore = {
+  getSnapshot: () => fallbackSnapshot,
+  subscribe: () => noop,
+  setSnapshot: noop,
+};
+const fallbackActions: WalkthroughActions = {
   next: noop,
   back: noop,
   close: noop,
+  refreshTarget: noop,
   registerTarget: () => noop,
   notifyTargetLayout: noop,
-});
-const WalkthroughRectContext = createContext<WalkthroughRectContextValue>({
-  targetRect: null,
-  refreshTarget: noop,
-});
+};
 
+const WalkthroughStoreContext = createContext<WalkthroughStore>(fallbackStore);
+const WalkthroughActionsContext = createContext<WalkthroughActions>(fallbackActions);
+
+/** Full reactive snapshot + stable actions (used by the overlay and tests). */
 export function useWalkthrough(): WalkthroughContextValue {
-  return useContext(WalkthroughContext);
+  const store = useContext(WalkthroughStoreContext);
+  const actions = useContext(WalkthroughActionsContext);
+  const snapshot = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot);
+  return useMemo(() => ({ ...snapshot, ...actions }), [snapshot, actions]);
 }
 
-export function useWalkthroughTargetRect(): WalkthroughRectContextValue {
-  return useContext(WalkthroughRectContext);
+/** Stable actions only - target wrappers do not re-render on step changes. */
+export function useWalkthroughActions(): WalkthroughActions {
+  return useContext(WalkthroughActionsContext);
 }
 
 /** True only while the Progress demo-heatmap step is the active tour step. */
 export function useWalkthroughDemoHeatmap(): boolean {
-  const { active, step } = useWalkthrough();
-  return active && step?.id === 'progress-muscle';
+  const store = useContext(WalkthroughStoreContext);
+  const getSnapshot = useCallback(() => {
+    const s = store.getSnapshot();
+    return s.active && s.step?.id === 'progress-muscle';
+  }, [store]);
+  return useSyncExternalStore(store.subscribe, getSnapshot, getSnapshot);
 }
 
-/** True while any tour step is active (optionally limited to one screen). */
+/** Active tour step, but only for the requested screen (avoids cross-screen re-renders). */
 export function useWalkthroughStepForScreen(screen?: WalkthroughStep['screen']): WalkthroughStep | null {
-  const { active, step } = useWalkthrough();
-  if (!active || !step) return null;
-  if (screen && step.screen !== screen) return null;
-  return step;
+  const store = useContext(WalkthroughStoreContext);
+  const getSnapshot = useCallback(() => {
+    const s = store.getSnapshot();
+    if (!s.active || !s.step) return null;
+    if (screen && s.step.screen !== screen) return null;
+    return s.step;
+  }, [store, screen]);
+  return useSyncExternalStore(store.subscribe, getSnapshot, getSnapshot);
+}
+
+/** Active tour step only when its id is in this screen's list (stable array expected). */
+export function useWalkthroughStepForIds(stepIds: readonly string[]): WalkthroughStep | null {
+  const store = useContext(WalkthroughStoreContext);
+  const getSnapshot = useCallback(() => {
+    const s = store.getSnapshot();
+    if (!s.active || !s.step) return null;
+    return stepIds.includes(s.step.id) ? s.step : null;
+  }, [store, stepIds]);
+  return useSyncExternalStore(store.subscribe, getSnapshot, getSnapshot);
+}
+
+/** Target rectangle, subscribed only while `stepId` matches the active step. */
+export function useWalkthroughRectForStep(stepId: string | null): WalkthroughRect | null {
+  const store = useContext(WalkthroughStoreContext);
+  const getSnapshot = useCallback(() => {
+    if (!stepId) return null;
+    const s = store.getSnapshot();
+    return s.active && s.step?.id === stepId ? s.targetRect : null;
+  }, [store, stepId]);
+  return useSyncExternalStore(store.subscribe, getSnapshot, getSnapshot);
 }
 
 /**
@@ -91,14 +184,13 @@ export function WalkthroughProvider({
   children: ReactNode;
 }) {
   const router = useRouter();
-  const [active, setActive] = useState(false);
-  const [stepIndex, setStepIndex] = useState(0);
-  const [targetRect, setTargetRect] = useState<WalkthroughRect | null>(null);
+  const [store] = useState<WalkthroughStore>(createWalkthroughStore);
 
   const activeRef = useRef(false);
   const stepIndexRef = useRef(0);
   const suppressedRef = useRef(false);
   const checkingRef = useRef(false);
+  const checkSeqRef = useRef(0);
   const targetsRef = useRef<Map<string, TargetMeasure>>(new Map());
   const retryTimersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
 
@@ -107,27 +199,32 @@ export function WalkthroughProvider({
     retryTimersRef.current = [];
   }, []);
 
-  const measureTarget = useCallback((id?: string) => {
-    if (!activeRef.current) return;
-    const targetId = id ?? WALKTHROUGH_STEPS[stepIndexRef.current]?.targetId;
-    if (!targetId) return;
-    const measure = targetsRef.current.get(targetId);
-    if (!measure) return;
-    measure((rect) => {
+  const measureTarget = useCallback(
+    (id?: string) => {
       if (!activeRef.current) return;
-      if (WALKTHROUGH_STEPS[stepIndexRef.current]?.targetId !== targetId) return;
-      if (!rect || rect.width <= 4 || rect.height <= 4) return;
-      setTargetRect((prev) =>
-        prev &&
-        Math.abs(prev.x - rect.x) < 0.5 &&
-        Math.abs(prev.y - rect.y) < 0.5 &&
-        Math.abs(prev.width - rect.width) < 0.5 &&
-        Math.abs(prev.height - rect.height) < 0.5
-          ? prev
-          : rect,
-      );
-    });
-  }, []);
+      const targetId = id ?? WALKTHROUGH_STEPS[stepIndexRef.current]?.targetId;
+      if (!targetId) return;
+      const measure = targetsRef.current.get(targetId);
+      if (!measure) return;
+      measure((rect) => {
+        if (!activeRef.current) return;
+        if (WALKTHROUGH_STEPS[stepIndexRef.current]?.targetId !== targetId) return;
+        if (!rect || rect.width <= 4 || rect.height <= 4) return;
+        const prev = store.getSnapshot().targetRect;
+        if (
+          prev &&
+          Math.abs(prev.x - rect.x) < 0.5 &&
+          Math.abs(prev.y - rect.y) < 0.5 &&
+          Math.abs(prev.width - rect.width) < 0.5 &&
+          Math.abs(prev.height - rect.height) < 0.5
+        ) {
+          return;
+        }
+        store.setSnapshot({ targetRect: rect });
+      });
+    },
+    [store],
+  );
 
   const refreshTarget = useCallback(() => {
     measureTarget();
@@ -150,16 +247,23 @@ export function WalkthroughProvider({
     [measureTarget],
   );
 
+  const scheduleMeasure = useCallback(
+    (targetId: string) => {
+      clearRetries();
+      const delays = [0, 70, 200, 450, 800, 1200];
+      retryTimersRef.current = delays.map((ms) => setTimeout(() => measureTarget(targetId), ms));
+    },
+    [clearRetries, measureTarget],
+  );
+
   const finishTour = useCallback(() => {
     activeRef.current = false;
     stepIndexRef.current = 0;
     suppressedRef.current = true;
-    setActive(false);
-    setStepIndex(0);
-    setTargetRect(null);
     clearRetries();
+    store.setSnapshot({ active: false, stepIndex: 0, targetRect: null });
     markWalkthroughSeen().catch(() => {});
-  }, [clearRetries]);
+  }, [clearRetries, store]);
 
   const close = useCallback(() => {
     if (!activeRef.current) return;
@@ -172,9 +276,9 @@ export function WalkthroughProvider({
       const previous = WALKTHROUGH_STEPS[stepIndexRef.current];
       const next = WALKTHROUGH_STEPS[clamped];
       stepIndexRef.current = clamped;
-      setStepIndex(clamped);
-      setTargetRect(null);
+      store.setSnapshot({ stepIndex: clamped, targetRect: null });
       clearRetries();
+      scheduleMeasure(next.targetId);
       if (!previous || previous.screen === next.screen) return;
 
       if (next.screen === 'settings') {
@@ -186,7 +290,7 @@ export function WalkthroughProvider({
         router.navigate(next.route as never);
       }
     },
-    [clearRetries, router],
+    [clearRetries, router, scheduleMeasure, store],
   );
 
   const next = useCallback(() => {
@@ -209,8 +313,6 @@ export function WalkthroughProvider({
 
   // Start the tour once for new users after they land on Home post-onboarding.
   useEffect(() => {
-    // A brand-new onboarding cycle (e.g. new account in the same app session)
-    // should be eligible again.
     const clean = pathname.replace(/\/+$/, '') || '/';
     if (clean === '/onboarding' || clean.startsWith('/auth')) {
       suppressedRef.current = false;
@@ -218,71 +320,53 @@ export function WalkthroughProvider({
     }
     if (suppressedRef.current || activeRef.current || checkingRef.current) return;
     if (!isHomePathname(pathname)) return;
+    const seq = checkSeqRef.current + 1;
+    checkSeqRef.current = seq;
     checkingRef.current = true;
-    let cancelled = false;
     shouldShowWalkthrough()
       .then((show) => {
+        if (checkSeqRef.current !== seq) return;
         checkingRef.current = false;
-        if (cancelled) return;
         if (!show || suppressedRef.current || activeRef.current) return;
         activeRef.current = true;
         stepIndexRef.current = 0;
-        setStepIndex(0);
-        setTargetRect(null);
-        setActive(true);
+        store.setSnapshot({ active: true, stepIndex: 0, targetRect: null });
+        scheduleMeasure(WALKTHROUGH_STEPS[0].targetId);
       })
       .catch(() => {
-        checkingRef.current = false;
+        if (checkSeqRef.current === seq) checkingRef.current = false;
       });
     return () => {
-      cancelled = true;
+      if (checkSeqRef.current === seq) {
+        checkSeqRef.current += 1;
+        checkingRef.current = false;
+      }
     };
-  }, [pathname]);
+  }, [pathname, scheduleMeasure, store]);
 
-  // Measure/remeasure the active target after a step change (and after screen
-  // transitions/entrance animations settle).
-  useEffect(() => {
-    if (!active) return;
-    const step = WALKTHROUGH_STEPS[stepIndex];
-    if (!step) return;
-    clearRetries();
-    const delays = [0, 70, 200, 450, 800, 1200];
-    retryTimersRef.current = delays.map((ms) =>
-      setTimeout(() => measureTarget(step.targetId), ms),
-    );
-    return () => clearRetries();
-  }, [active, stepIndex, measureTarget, clearRetries]);
+  useEffect(
+    () => () => {
+      clearRetries();
+      activeRef.current = false;
+    },
+    [clearRetries],
+  );
 
-  useEffect(() => () => {
-    clearRetries();
-    activeRef.current = false;
-  }, [clearRetries]);
-
-  const step = active ? WALKTHROUGH_STEPS[stepIndex] ?? null : null;
-
-  const value = useMemo<WalkthroughContextValue>(
+  const actions = useMemo<WalkthroughActions>(
     () => ({
-      active,
-      stepIndex,
-      step,
-      totalSteps: WALKTHROUGH_STEPS.length,
       next,
       back,
       close,
+      refreshTarget,
       registerTarget,
       notifyTargetLayout,
     }),
-    [active, stepIndex, step, next, back, close, registerTarget, notifyTargetLayout],
-  );
-
-  const rectValue = useMemo<WalkthroughRectContextValue>(
-    () => ({ targetRect, refreshTarget }),
-    [targetRect, refreshTarget],
+    [next, back, close, refreshTarget, registerTarget, notifyTargetLayout],
   );
 
   return (
-    <WalkthroughContext.Provider value={value}>
-      <WalkthroughRectContext.Provider value={rectValue}>{children}</WalkthroughRectContext.Provider>
-    </WalkthroughContext.Provider>
+    <WalkthroughStoreContext.Provider value={store}>
+      <WalkthroughActionsContext.Provider value={actions}>{children}</WalkthroughActionsContext.Provider>
+    </WalkthroughStoreContext.Provider>
   );
 }

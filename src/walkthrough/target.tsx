@@ -2,8 +2,9 @@ import React, { useEffect, useRef, type ReactNode, type RefObject } from 'react'
 import { Dimensions, ScrollView, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import {
-  useWalkthrough,
-  useWalkthroughTargetRect,
+  useWalkthroughActions,
+  useWalkthroughRectForStep,
+  useWalkthroughStepForIds,
   type WalkthroughRect,
 } from './context';
 
@@ -21,7 +22,7 @@ export function WalkthroughTarget({
   style?: StyleProp<ViewStyle>;
 }) {
   const ref = useRef<View>(null);
-  const { registerTarget, notifyTargetLayout } = useWalkthrough();
+  const { registerTarget, notifyTargetLayout } = useWalkthroughActions();
 
   useEffect(() => {
     const measure = (cb: (rect: WalkthroughRect | null) => void) => {
@@ -80,20 +81,20 @@ export function useWalkthroughScroll(
   stepIds: readonly string[],
   opts?: { topMargin?: number; bottomMargin?: number },
 ) {
-  const { active, stepIndex, step } = useWalkthrough();
-  const { targetRect, refreshTarget } = useWalkthroughTargetRect();
+  const step = useWalkthroughStepForIds(stepIds);
+  const targetRect = useWalkthroughRectForStep(step?.id ?? null);
+  const { refreshTarget } = useWalkthroughActions();
   const offsetRef = useRef(0);
   const lastKeyRef = useRef('');
   const topMargin = opts?.topMargin ?? 92;
   const bottomMargin = opts?.bottomMargin ?? 160;
 
   useEffect(() => {
-    if (!active || !step) {
-      lastKeyRef.current = '';
+    if (!step || !targetRect) {
+      if (!step) lastKeyRef.current = '';
       return;
     }
-    if (!stepIds.includes(step.id) || !targetRect) return;
-    const key = `${stepIndex}:${step.id}`;
+    const key = step.id;
     if (lastKeyRef.current === key) return;
 
     const windowHeight = Dimensions.get('window').height;
@@ -116,7 +117,7 @@ export function useWalkthroughScroll(
     scrollRef.current?.scrollTo?.({ y: nextY, animated: true });
     const timer = setTimeout(() => refreshTarget(), 420);
     return () => clearTimeout(timer);
-  }, [active, step, stepIndex, stepIds, targetRect, refreshTarget, scrollRef, topMargin, bottomMargin]);
+  }, [step, targetRect, refreshTarget, scrollRef, topMargin, bottomMargin]);
 
   return {
     onScroll: (event: { nativeEvent: { contentOffset: { y: number } } }) => {
