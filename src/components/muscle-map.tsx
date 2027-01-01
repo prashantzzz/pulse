@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Animated, Platform, StyleSheet, View } from 'react-native';
 import Body, { type BodyPartStyles, type ExtendedBodyPart, type Slug } from 'react-native-body-highlighter';
 
-import { EASE, staggerDrive, useEntranceActive, useReducedMotion } from '../motion';
+import { EASE, motionDelay, motionDuration, staggerDrive, useEntranceMode, useReducedMotion } from '../motion';
 import { useAnimatedValue } from '../lib/useAnimatedValue';
 import { colors } from '../theme';
 import type { Exercise, MuscleGroup, MuscleSlug } from '../types';
@@ -296,9 +296,11 @@ export function MuscleMap({
   const pulseFraction = usePulseAnimation(Boolean(selGroup || selSlug), 1800);
 
   // First-visit muscle bloom: highlighted regions cascade in on web; native
-  // animates each anatomical panel with a staggered scale/fade bloom.
+  // animates each anatomical panel with a staggered scale/fade bloom. Revisits
+  // reuse the same bloom with compressed duration and delay.
   const rootRef = useRef<unknown>(null);
-  const active = useEntranceActive();
+  const mode = useEntranceMode();
+  const active = mode !== 'off';
   const reduced = useReducedMotion();
   const nativeBloom = active && !reduced && Platform.OS !== 'web';
   const frontBloom = useAnimatedValue(nativeBloom ? 0 : 1);
@@ -314,17 +316,18 @@ export function MuscleMap({
     }
     frontBloom.setValue(0);
     backBloom.setValue(0);
+    const duration = motionDuration(mode, 520);
     const front = Animated.timing(frontBloom, {
       toValue: 1,
-      duration: 520,
-      delay: 120,
+      duration,
+      delay: motionDelay(mode, 120),
       easing: EASE.entrance,
       useNativeDriver: true,
     });
     const back = Animated.timing(backBloom, {
       toValue: 1,
-      duration: 520,
-      delay: 220,
+      duration,
+      delay: motionDelay(mode, 220),
       easing: EASE.entrance,
       useNativeDriver: true,
     });
@@ -334,7 +337,7 @@ export function MuscleMap({
       front.stop();
       back.stop();
     };
-  }, [nativeBloom, frontBloom, backBloom]);
+  }, [nativeBloom, mode, frontBloom, backBloom]);
 
   useLayoutEffect(() => {
     if (!active || Platform.OS !== 'web' || reduced) return;
@@ -352,8 +355,10 @@ export function MuscleMap({
     const all = groups.flat();
     if (!all.length) return;
     const maxGroup = Math.max(1, ...groups.map((g) => g.length));
-    const stepMs = Math.min(22, Math.max(8, 500 / maxGroup));
-    const baseDelay = 200;
+    const stepMs = mode === 'fast'
+      ? Math.min(8, Math.max(3, 180 / maxGroup))
+      : Math.min(22, Math.max(8, 500 / maxGroup));
+    const baseDelay = motionDelay(mode, 200);
     all.forEach((path) => {
       path.style.transformBox = 'fill-box';
       path.style.transformOrigin = 'center';
@@ -369,7 +374,7 @@ export function MuscleMap({
       paths.length
         ? staggerDrive({
             count: paths.length,
-            duration: 220,
+            duration: motionDuration(mode, 220),
             step: stepMs,
             delay: baseDelay,
             onItem: (i, t) => {
@@ -384,7 +389,7 @@ export function MuscleMap({
       cancels.forEach((c) => c());
       settle(all);
     };
-  }, [active, reduced]);
+  }, [active, mode, reduced]);
 
   const press = (part: ExtendedBodyPart) => {
     if (!part.slug) return;

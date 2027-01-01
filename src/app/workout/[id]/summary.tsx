@@ -22,6 +22,7 @@ import {
 } from '../../../components/workout-share-card';
 import { hapticsLight, hapticsMedium, hapticsSuccess } from '../../../lib/haptics';
 import { useAnimatedValue } from '../../../lib/useAnimatedValue';
+import { motionDelay, motionDuration, motionTravel, resolveMotionMode, useMotionPlay } from '../../../motion';
 import { usePulse } from '../../../store/useStore';
 import { colors, radius, spacing, useAccent } from '../../../theme';
 
@@ -97,11 +98,16 @@ export default function SummaryScreen() {
     return unsubscribe;
   }, [navigation, handleBackToWorkouts]);
 
-  // Celebratory entrance choreography
-  const cardScale = useAnimatedValue(0.96);
+  // Celebratory entrance choreography (compressed on revisit in the same session)
+  const { animate: motionEnabled, mode: contextMode } = useMotionPlay();
+  const motionMode = resolveMotionMode(contextMode, motionEnabled);
+  const cardScale = useAnimatedValue(motionMode === 'fast' ? 0.98 : 0.96);
   const cardOpacity = useAnimatedValue(0);
-  const footerRise = useAnimatedValue(20);
+  const footerRise = useAnimatedValue(motionTravel(motionMode, 20));
   const footerOpacity = useAnimatedValue(0);
+  const cardDuration = motionDuration(motionMode, 350);
+  const footerDuration = motionDuration(motionMode, 350);
+  const footerDelay = motionDelay(motionMode, 180);
 
   useEffect(() => {
     hapticsMedium();
@@ -110,13 +116,13 @@ export default function SummaryScreen() {
       Animated.spring(cardScale, {
         toValue: 1,
         damping: 15,
-        stiffness: 140,
+        stiffness: motionMode === 'fast' ? 220 : 140,
         mass: 0.9,
         useNativeDriver: true,
       }),
       Animated.timing(cardOpacity, {
         toValue: 1,
-        duration: 350,
+        duration: cardDuration,
         useNativeDriver: true,
       }),
     ]).start();
@@ -127,19 +133,28 @@ export default function SummaryScreen() {
         Animated.spring(footerRise, {
           toValue: 0,
           damping: 16,
-          stiffness: 130,
+          stiffness: motionMode === 'fast' ? 220 : 130,
           useNativeDriver: true,
         }),
         Animated.timing(footerOpacity, {
           toValue: 1,
-          duration: 350,
+          duration: footerDuration,
           useNativeDriver: true,
         }),
       ]).start();
-    }, 180);
+    }, footerDelay);
 
     return () => clearTimeout(timer);
-  }, [cardScale, cardOpacity, footerRise, footerOpacity]);
+  }, [
+    cardScale,
+    cardOpacity,
+    footerRise,
+    footerOpacity,
+    motionMode,
+    cardDuration,
+    footerDuration,
+    footerDelay,
+  ]);
 
   const handleShare = async () => {
     if (isSharing) return;

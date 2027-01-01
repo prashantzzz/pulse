@@ -11,11 +11,11 @@ import Svg, {
   Text as SvgText,
 } from 'react-native-svg';
 
-import { MOTION } from '../motion/config';
+import { MOTION, motionDelay, motionDuration, motionStagger } from '../motion/config';
 import { EASE, driveNumber, useReducedMotion } from '../motion/motion';
 import { staggerDrive } from '../motion/dataviz';
 import { useCountUp } from '../motion/count-up';
-import { useEntranceActive } from '../motion/session';
+import { useEntranceActive, useEntranceMode } from '../motion/session';
 import { useAnimatedValue } from '../lib/useAnimatedValue';
 import { colors } from '../theme';
 
@@ -79,6 +79,7 @@ function useBarReveal(active: boolean, dataKey: string, reduced: boolean) {
   const host = useRef<unknown>(null);
   const prevKey = useRef('');
   const prevHeights = useRef<number[]>([]);
+  const mode = useEntranceMode();
 
   useEffect(() => {
     if (!active || reduced) return;
@@ -100,13 +101,15 @@ function useBarReveal(active: boolean, dataKey: string, reduced: boolean) {
     prevHeights.current = finals.map((f) => f.h);
 
     const n = rects.length;
-    const step = isUpdate ? 16 : Math.min(110, Math.max(22, 760 / Math.max(1, n)));
-    const duration = isUpdate ? 380 : Math.min(520, step * 3.2);
+    const baseStep = isUpdate ? 16 : Math.min(110, Math.max(22, 760 / Math.max(1, n)));
+    const step = motionStagger(mode, baseStep);
+    const baseDuration = isUpdate ? 380 : Math.min(520, baseStep * 3.2);
+    const duration = motionDuration(mode, baseDuration);
     return staggerDrive({
       count: n,
       duration,
       step,
-      delay: isUpdate ? 120 : 350,
+      delay: motionDelay(mode, isUpdate ? 120 : 350),
       easing: EASE.entrance,
       onItem: (i, t) => {
         const f = finals[i];
@@ -117,7 +120,7 @@ function useBarReveal(active: boolean, dataKey: string, reduced: boolean) {
         rects[i].setAttribute('y', String(f.y + (f.h - h)));
       },
     });
-  }, [active, dataKey, reduced]);
+  }, [active, dataKey, reduced, mode]);
 
   return host;
 }
@@ -126,6 +129,7 @@ function useBarReveal(active: boolean, dataKey: string, reduced: boolean) {
 function useLineReveal(active: boolean, dataKey: string, reduced: boolean) {
   const host = useRef<unknown>(null);
   const prevKey = useRef('');
+  const mode = useEntranceMode();
 
   useEffect(() => {
     if (!active || reduced) return;
@@ -185,8 +189,8 @@ function useLineReveal(active: boolean, dataKey: string, reduced: boolean) {
     };
 
     const cancel = driveNumber({
-      duration: isUpdate ? 520 : MOTION.duration.chart + 100,
-      delay: isUpdate ? 120 : 380,
+      duration: motionDuration(mode, isUpdate ? 520 : MOTION.duration.chart + 100),
+      delay: motionDelay(mode, isUpdate ? 120 : 380),
       easing: EASE.sweep,
       onUpdate: (t) => {
         if (length > 0) line.style.strokeDashoffset = `${length * (1 - t)}`;
@@ -205,7 +209,7 @@ function useLineReveal(active: boolean, dataKey: string, reduced: boolean) {
       cancel();
       restore();
     };
-  }, [active, dataKey, reduced]);
+  }, [active, dataKey, reduced, mode]);
 
   return host;
 }
@@ -214,6 +218,7 @@ function useLineReveal(active: boolean, dataKey: string, reduced: boolean) {
 function useDonutReveal(active: boolean, dataKey: string, reduced: boolean) {
   const host = useRef<unknown>(null);
   const prevKey = useRef('');
+  const mode = useEntranceMode();
 
   useEffect(() => {
     if (!active || reduced) return;
@@ -237,9 +242,9 @@ function useDonutReveal(active: boolean, dataKey: string, reduced: boolean) {
 
     const cancel = staggerDrive({
       count: circles.length,
-      duration: isUpdate ? 360 : 420,
-      step: isUpdate ? 80 : 150,
-      delay: isUpdate ? 120 : 400,
+      duration: motionDuration(mode, isUpdate ? 360 : 420),
+      step: motionStagger(mode, isUpdate ? 80 : 150),
+      delay: motionDelay(mode, isUpdate ? 120 : 400),
       easing: EASE.entrance,
       onItem: (i, t) => {
         const f = finals[i];
@@ -253,7 +258,7 @@ function useDonutReveal(active: boolean, dataKey: string, reduced: boolean) {
       cancel();
       restore();
     };
-  }, [active, dataKey, reduced]);
+  }, [active, dataKey, reduced, mode]);
 
   return host;
 }
@@ -261,6 +266,7 @@ function useDonutReveal(active: boolean, dataKey: string, reduced: boolean) {
 /** Single-path sparkline draws left-to-right. */
 function useSparkReveal(active: boolean, dataKey: string, reduced: boolean) {
   const host = useRef<unknown>(null);
+  const mode = useEntranceMode();
 
   useEffect(() => {
     if (!active || reduced) return;
@@ -288,8 +294,8 @@ function useSparkReveal(active: boolean, dataKey: string, reduced: boolean) {
     };
 
     const cancel = driveNumber({
-      duration: 560,
-      delay: 250,
+      duration: motionDuration(mode, 560),
+      delay: motionDelay(mode, 250),
       easing: EASE.sweep,
       onUpdate: (t) => {
         path.style.strokeDashoffset = `${length * (1 - t)}`;
@@ -301,7 +307,7 @@ function useSparkReveal(active: boolean, dataKey: string, reduced: boolean) {
       cancel();
       restore();
     };
-  }, [active, dataKey, reduced]);
+  }, [active, dataKey, reduced, mode]);
 
   return host;
 }
@@ -318,7 +324,10 @@ function useNativeSweep(
   easing: (t: number) => number,
 ) {
   const native = Platform.OS !== 'web';
+  const mode = useEntranceMode();
   const anim = useAnimatedValue(enabled && native ? 0 : 1);
+  const resolvedDuration = motionDuration(mode, duration);
+  const resolvedDelay = motionDelay(mode, delay);
 
   useEffect(() => {
     if (!enabled || !native) {
@@ -329,13 +338,13 @@ function useNativeSweep(
     anim.setValue(0);
     Animated.timing(anim, {
       toValue: 1,
-      duration,
-      delay,
+      duration: resolvedDuration,
+      delay: resolvedDelay,
       easing,
       useNativeDriver: false,
     }).start();
     return () => anim.stopAnimation();
-  }, [enabled, native, dataKey, anim, duration, delay, easing]);
+  }, [enabled, native, dataKey, anim, resolvedDuration, resolvedDelay, easing]);
 
   return anim;
 }
@@ -364,19 +373,22 @@ function NativeBar({
   dataKey: string;
 }) {
   const anim = useAnimatedValue(0);
+  const mode = useEntranceMode();
+  const resolvedDuration = motionDuration(mode, duration);
+  const resolvedDelay = motionDelay(mode, delay);
 
   useEffect(() => {
     anim.stopAnimation();
     anim.setValue(0);
     Animated.timing(anim, {
       toValue: 1,
-      duration,
-      delay,
+      duration: resolvedDuration,
+      delay: resolvedDelay,
       easing: EASE.entrance,
       useNativeDriver: false,
     }).start();
     return () => anim.stopAnimation();
-  }, [anim, delay, duration, dataKey]);
+  }, [anim, resolvedDelay, resolvedDuration, dataKey]);
 
   return (
     <AnimatedRect
@@ -416,19 +428,22 @@ function NativeDonutSegment({
   dataKey: string;
 }) {
   const anim = useAnimatedValue(0);
+  const mode = useEntranceMode();
+  const resolvedDuration = motionDuration(mode, duration);
+  const resolvedDelay = motionDelay(mode, delay);
 
   useEffect(() => {
     anim.stopAnimation();
     anim.setValue(0);
     Animated.timing(anim, {
       toValue: 1,
-      duration,
-      delay,
+      duration: resolvedDuration,
+      delay: resolvedDelay,
       easing: EASE.entrance,
       useNativeDriver: false,
     }).start();
     return () => anim.stopAnimation();
-  }, [anim, delay, duration, dataKey]);
+  }, [anim, resolvedDelay, resolvedDuration, dataKey]);
 
   return (
     <AnimatedCircle

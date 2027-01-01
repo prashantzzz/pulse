@@ -7,7 +7,7 @@
 import React, { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Animated, Platform, View, type StyleProp, type ViewStyle } from 'react-native';
 
-import { MOTION } from './config';
+import { MOTION, motionDelay, motionDuration, motionTravel, resolveMotionMode, type MotionMode } from './config';
 import { EASE, useReducedMotion } from './motion';
 import { useMotionPlay } from './session';
 import { useAnimatedValue } from '../lib/useAnimatedValue';
@@ -25,8 +25,8 @@ const DURATION: Record<RevealVariant, number> = {
 };
 
 /**
- * Choreographed entrance wrapper. Plays once when a screen is first visited
- * during this app session; afterwards renders the plain shipped UI untouched.
+ * Choreographed entrance wrapper. Plays the full choreography on a screen's
+ * first visit and a faster, lighter entrance on revisits in the same session.
  */
 export function MotionReveal({
   children,
@@ -43,8 +43,9 @@ export function MotionReveal({
   /** wait until the element scrolls into view (web only) */
   observe?: boolean;
 }) {
-  const { animate, nextDelay } = useMotionPlay();
-  const [active] = useState(() => animate && variant !== 'none');
+  const { animate, mode: contextMode, nextDelay } = useMotionPlay();
+  const [mode] = useState<MotionMode>(() => resolveMotionMode(contextMode, animate));
+  const [active] = useState(() => mode !== 'off' && variant !== 'none');
   const reduced = useReducedMotion();
   const progress = useAnimatedValue(active && !reduced ? 0 : 1);
   const hostRef = useRef<unknown>(null);
@@ -85,13 +86,19 @@ export function MotionReveal({
       io?.disconnect();
       io = null;
       const t = timingRef.current;
+      const baseDelay = t?.delay ?? 0;
       const stale = Date.now() - (t?.at ?? Date.now()) > 900;
-      const delayMs = stale ? Math.min(t?.delay ?? 0, MOTION.staleDelayMs) : t?.delay ?? 0;
+      const delayMs =
+        mode === 'fast'
+          ? motionDelay(mode, baseDelay)
+          : stale
+            ? Math.min(baseDelay, MOTION.staleDelayMs)
+            : baseDelay;
       progress.stopAnimation();
       progress.setValue(0);
       Animated.timing(progress, {
         toValue: 1,
-        duration: DURATION[variant],
+        duration: motionDuration(mode, DURATION[variant]),
         delay: delayMs,
         easing: variant === 'pop' ? EASE.pop : EASE.entrance,
         useNativeDriver: Platform.OS !== 'web',
@@ -136,22 +143,23 @@ export function MotionReveal({
       io?.disconnect();
       progress.stopAnimation();
     };
-  }, [active, observe, reduced, variant, progress]);
+  }, [active, observe, reduced, variant, progress, mode]);
 
   // Web hero blur melts away as the card settles.
   useEffect(() => {
     if (!active || variant !== 'hero' || Platform.OS !== 'web' || reduced) return;
     const node = hostRef.current as HTMLElement | null;
     if (!node || typeof node.style === 'undefined') return;
+    const blurPx = mode === 'fast' ? MOTION.heroBlurPx * MOTION.revisit.travelScale : MOTION.heroBlurPx;
     const listener = progress.addListener(({ value }) => {
-      const blur = (1 - value) * MOTION.heroBlurPx;
+      const blur = (1 - value) * blurPx;
       node.style.filter = blur > 0.2 ? `blur(${blur.toFixed(2)}px)` : '';
     });
     return () => {
       progress.removeListener(listener);
       node.style.filter = '';
     };
-  }, [active, variant, reduced, progress]);
+  }, [active, variant, reduced, progress, mode]);
 
   if (!active) {
     if (style != null) {
@@ -167,22 +175,26 @@ export function MotionReveal({
   }
 
   const t = MOTION.travel;
+  const heroRise = motionTravel(mode, t.hero);
+  const cardRise = motionTravel(mode, t.card);
+  const contentRise = motionTravel(mode, t.content);
+  const rowRise = motionTravel(mode, t.row);
   const animatedStyle: { opacity: Animated.Value; transform: unknown[] } = {
     opacity: progress,
     transform: [],
   };
 
   if (variant === 'hero') {
-    animatedStyle.transform.push({ translateY: progress.interpolate({ inputRange: [0, 1], outputRange: [t.hero, 0] }) });
+    animatedStyle.transform.push({ translateY: progress.interpolate({ inputRange: [0, 1], outputRange: [heroRise, 0] }) });
     animatedStyle.transform.push({ scale: progress.interpolate({ inputRange: [0, 1], outputRange: [0.94, 1] }) });
   } else if (variant === 'card') {
-    animatedStyle.transform.push({ translateY: progress.interpolate({ inputRange: [0, 1], outputRange: [t.card, 0] }) });
+    animatedStyle.transform.push({ translateY: progress.interpolate({ inputRange: [0, 1], outputRange: [cardRise, 0] }) });
     animatedStyle.transform.push({ scale: progress.interpolate({ inputRange: [0, 1], outputRange: [0.985, 1] }) });
   } else if (variant === 'panel') {
-    animatedStyle.transform.push({ translateY: progress.interpolate({ inputRange: [0, 1], outputRange: [t.content, 0] }) });
+    animatedStyle.transform.push({ translateY: progress.interpolate({ inputRange: [0, 1], outputRange: [contentRise, 0] }) });
     animatedStyle.transform.push({ scale: progress.interpolate({ inputRange: [0, 1], outputRange: [0.99, 1] }) });
   } else if (variant === 'row') {
-    animatedStyle.transform.push({ translateY: progress.interpolate({ inputRange: [0, 1], outputRange: [t.row, 0] }) });
+    animatedStyle.transform.push({ translateY: progress.interpolate({ inputRange: [0, 1], outputRange: [rowRise, 0] }) });
   } else if (variant === 'pop') {
     animatedStyle.transform.push({ scale: progress.interpolate({ inputRange: [0, 1], outputRange: [0.88, 1] }) });
   }

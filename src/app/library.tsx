@@ -6,15 +6,19 @@ import { BackHandler, Pressable, ScrollView, StyleSheet, TextInput, View } from 
 import { T } from '../components/Text';
 import { BottomSheet, EmptyState } from '../components/misc';
 import { ExerciseThumb } from '../components/muscle-icon';
-import { Chip, Icon, Row, Screen, ScreenHeader, Tag } from '../components/ui';
-import { MotionReveal } from '../motion';
+import { MuscleFilterChip } from '../components/muscle-filter-chip';
 import {
-  ANATOMY_LABEL_MAP,
-  ANATOMY_SLUGS,
-  EQUIPMENT_OPTIONS,
-  searchExercises,
-} from '../data/exercises';
-import type { Exercise } from '../types';
+  Chip,
+  horizontalSwipeLockProps,
+  Icon,
+  Row,
+  Screen,
+  ScreenHeader,
+  Tag,
+} from '../components/ui';
+import { MotionReveal } from '../motion';
+import { EQUIPMENT_OPTIONS, MUSCLE_GROUPS, searchExercises } from '../data/exercises';
+import type { Exercise, MuscleGroup } from '../types';
 import { usePulse } from '../store/useStore';
 import { colors, radius, spacing, useAccent } from '../theme';
 
@@ -24,7 +28,7 @@ export default function LibraryScreen() {
   const favorites = usePulse((s) => s.favorites);
   const toggleFavorite = usePulse((s) => s.toggleFavorite);
   const [query, setQuery] = useState('');
-  const [slugs, setSlugs] = useState<string[]>([]);
+  const [selectedMuscle, setSelectedMuscle] = useState<MuscleGroup | 'All'>('All');
   const [filterOpen, setFilterOpen] = useState(false);
   const [equipment, setEquipment] = useState<string[]>([]);
   const [difficulty, setDifficulty] = useState<string[]>([]);
@@ -50,19 +54,22 @@ export default function LibraryScreen() {
     return () => sub.remove();
   }, [filterOpen, router]);
 
-  const results = searchExercises({ query, slugs, equipment, difficulty });
-  const activeFilters = slugs.length + equipment.length + difficulty.length;
+  const results = searchExercises({
+    query,
+    muscles: selectedMuscle === 'All' ? undefined : [selectedMuscle],
+    equipment,
+    difficulty,
+  });
+  const activeFilters =
+    (selectedMuscle !== 'All' ? 1 : 0) + equipment.length + difficulty.length;
 
   const clearAll = () => {
-    setSlugs([]);
+    setSelectedMuscle('All');
     setEquipment([]);
     setDifficulty([]);
   };
 
   const filterableEquipment = EQUIPMENT_OPTIONS.filter((eq) => eq.toLowerCase() !== 'cable');
-
-  const toggleSlug = (slug: string) =>
-    setSlugs((prev) => (prev.includes(slug) ? prev.filter((x) => x !== slug) : [slug]));
 
   return (
     <Screen>
@@ -97,21 +104,27 @@ export default function LibraryScreen() {
       </View>
       </MotionReveal>
 
-      {/* Anatomical muscle slug filter chips (same as body-map clickable muscles) */}
+      {/* Muscle filter chips with cropped square body heatmaps (matches builder) */}
       <MotionReveal variant="fade" delay={60} observe={false}>
       <ScrollView
         horizontal
+        nestedScrollEnabled
         showsHorizontalScrollIndicator={false}
+        {...(horizontalSwipeLockProps as any)}
         style={{ flexGrow: 0 }}
-        contentContainerStyle={[styles.pillRow, { alignItems: 'center' }]}
-        {...({ 'data-horizontal-scroll': 'true' } as any)}>
-        <Chip label="All" selected={slugs.length === 0} onPress={() => setSlugs([])} />
-        {ANATOMY_SLUGS.map((slug) => (
-          <Chip
-            key={slug}
-            label={ANATOMY_LABEL_MAP[slug] ?? slug}
-            selected={slugs.includes(slug)}
-            onPress={() => toggleSlug(slug)}
+        contentContainerStyle={styles.pillRow}>
+        <MuscleFilterChip
+          label="All"
+          selected={selectedMuscle === 'All'}
+          onPress={() => setSelectedMuscle('All')}
+        />
+        {MUSCLE_GROUPS.map((m) => (
+          <MuscleFilterChip
+            key={m}
+            label={m}
+            muscle={m}
+            selected={selectedMuscle === m}
+            onPress={() => setSelectedMuscle(m)}
           />
         ))}
       </ScrollView>
@@ -252,7 +265,13 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontFamily: 'Inter_400Regular',
   },
-  pillRow: { paddingHorizontal: spacing.lg, gap: 8, paddingBottom: spacing.md },
+  pillRow: {
+    paddingHorizontal: spacing.lg,
+    gap: 6,
+    paddingTop: 2,
+    paddingBottom: spacing.md,
+    alignItems: 'flex-start',
+  },
   row: {
     flexDirection: 'row',
     alignItems: 'center',

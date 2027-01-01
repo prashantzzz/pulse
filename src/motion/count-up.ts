@@ -6,9 +6,9 @@
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { Animated, Platform } from 'react-native';
 
-import { MOTION } from './config';
+import { MOTION, motionDelay, motionDuration } from './config';
 import { EASE, useReducedMotion } from './motion';
-import { useEntranceActive } from './session';
+import { useEntranceMode } from './session';
 import { useAnimatedValue } from '../lib/useAnimatedValue';
 
 const NUMBER_RE = /-?\d{1,3}(?:,\d{3})*(?:\.\d+)?|-?\d+(?:\.\d+)?/;
@@ -45,11 +45,13 @@ export function formatMetric(v: number, p: ParsedNumber): string {
 }
 
 /**
- * Counts a numeric label up once on the first visit to a screen, then renders
- * the original formatted value untouched on every later render / value change.
+ * Counts a numeric label up once on the mounted screen visit (full timing on
+ * the first visit, fast timing on revisits), then renders the original
+ * formatted value untouched on every later render / value change.
  */
 export function useCountUp(value: ReactNode, enabled: boolean, nodeRef?: RefObject<unknown>): ReactNode {
-  const activeAtMount = useEntranceActive();
+  const mode = useEntranceMode();
+  const activeAtMount = mode !== 'off';
   const reduced = useReducedMotion();
 
   const text = typeof value === 'number' ? String(value) : typeof value === 'string' ? value : null;
@@ -77,6 +79,7 @@ export function useCountUp(value: ReactNode, enabled: boolean, nodeRef?: RefObje
 
     const from = s.last;
     let dead = false;
+    let started = false;
     let raf = 0;
     let io: IntersectionObserver | null = null;
     let listener: string | null = null;
@@ -84,7 +87,8 @@ export function useCountUp(value: ReactNode, enabled: boolean, nodeRef?: RefObje
     let fallback: ReturnType<typeof setTimeout> | null = null;
 
     const start = () => {
-      if (dead) return;
+      if (dead || started) return;
+      started = true;
       if (fallback) {
         clearTimeout(fallback);
         fallback = null;
@@ -107,8 +111,8 @@ export function useCountUp(value: ReactNode, enabled: boolean, nodeRef?: RefObje
       const handle = listener;
       Animated.timing(anim, {
         toValue: parsed.value,
-        duration: MOTION.duration.counter,
-        delay: MOTION.duration.counterDelayMs,
+        duration: motionDuration(mode, MOTION.duration.counter),
+        delay: motionDelay(mode, MOTION.duration.counterDelayMs),
         easing: EASE.entrance,
         useNativeDriver: false,
       }).start(({ finished }) => {
@@ -170,7 +174,7 @@ export function useCountUp(value: ReactNode, enabled: boolean, nodeRef?: RefObje
     };
     // parsed is fully described by valueKey; avoid restarting on object identity.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [valueKey, reduced, nodeRef, anim]);
+  }, [valueKey, mode, reduced, nodeRef, anim]);
 
   if (!parsed) return value;
   if (reduced || st.current.settled) return value;

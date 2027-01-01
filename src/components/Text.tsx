@@ -15,7 +15,7 @@ export interface TextProps extends RNTextProps {
   accent?: boolean;
   center?: boolean;
   weight?: 'regular' | 'medium' | 'semibold' | 'bold';
-  /** Count numeric content up once on the screen's first visit. */
+  /** Count numeric content up once per mounted screen visit (full or fast revisit). */
   countUp?: boolean;
   /** Keep a live numeric value static (timers, steppers, etc.). */
   noCount?: boolean;

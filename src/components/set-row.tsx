@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useEffect, useRef } from 'react';
 import { Animated, Pressable, StyleSheet, View } from 'react-native';
 
-import { EASE, useMotionPlay, usePop, useReducedMotion } from '../motion';
+import { EASE, motionDuration, resolveMotionMode, useMotionPlay, usePop, useReducedMotion } from '../motion';
 import { useAnimatedValue } from '../lib/useAnimatedValue';
 import { colors, radius } from '../theme';
 import type { SetType } from '../types';
@@ -68,9 +68,10 @@ export function SetRow({
   const storeUnit = usePulse((s) => s.weightUnit);
   const userUnit = weightUnitProp ?? storeUnit;
 
-  // First-visit feedback: completing a set pops the check indicator and
-  // flashes the row. Revisits keep the shipped static behavior.
-  const { animate } = useMotionPlay();
+  // Motion feedback: completing a set pops the check indicator and flashes the
+  // row. Compressed on revisits, disabled for reduced motion.
+  const { animate, mode: contextMode } = useMotionPlay();
+  const mode = resolveMotionMode(contextMode, animate);
   const pop = usePop(completed, { from: 0.5, damping: 10, stiffness: 220, mass: 0.65 });
   const flash = useAnimatedValue(0);
   const wasCompleted = useRef(completed);
@@ -80,8 +81,8 @@ export function SetRow({
     wasCompleted.current = completed;
     if (!animate || reduced || !edge) return;
     flash.setValue(1);
-    Animated.timing(flash, { toValue: 0, duration: 460, easing: EASE.entrance, useNativeDriver: false }).start();
-  }, [animate, completed, flash, reduced]);
+    Animated.timing(flash, { toValue: 0, duration: motionDuration(mode, 460), easing: EASE.entrance, useNativeDriver: false }).start();
+  }, [animate, mode, completed, flash, reduced]);
 
   const handleRowPress = () => {
     if (disabled) return;

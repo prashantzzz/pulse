@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { Animated, Platform, View, StyleSheet, ScrollView } from 'react-native';
 
-import { EASE, useEntranceActive, useReducedMotion } from '../motion';
+import { EASE, motionDelay, motionDuration, motionTravel, useEntranceMode, useReducedMotion } from '../motion';
 import { useAnimatedValue } from '../lib/useAnimatedValue';
 import { colors, radius, useAccent } from '../theme';
 import { T } from './Text';
@@ -53,17 +53,24 @@ export function CalendarHeatmap({
   const numWeeks = weeks.length;
 
   // First-visit wave: columns light left-to-right, cells pop in top-down.
+  // Revisit: same wave compressed into a fast, lighter pass.
   const rootRef = useRef<unknown>(null);
-  const active = useEntranceActive();
+  const mode = useEntranceMode();
+  const active = mode !== 'off';
   const reduced = useReducedMotion();
   const dataKey = weeks.map((w) => w.map((d) => `${d.date}:${d.intensity.toFixed(2)}`).join('|')).join(';');
 
-  // Native first-visit wave: drive every week column from one shared Animated
-  // value so the grid lights left-to-right with staggered opacity + scale.
+  // Native wave: drive every week column from one shared Animated value so
+  // the grid lights left-to-right with staggered opacity + scale.
   const nativeAnimated = active && !reduced && Platform.OS !== 'web';
   const wave = useAnimatedValue(nativeAnimated ? 0 : 1);
-  const colStep = Math.min(30, Math.max(8, 640 / Math.max(1, numWeeks)));
-  const waveDuration = Math.max(760, numWeeks * colStep + 260);
+  const colStep = mode === 'fast'
+    ? Math.min(10, Math.max(3, 260 / Math.max(1, numWeeks)))
+    : Math.min(30, Math.max(8, 640 / Math.max(1, numWeeks)));
+  const waveDuration = mode === 'fast'
+    ? Math.min(420, Math.max(300, numWeeks * colStep + 120))
+    : Math.max(760, numWeeks * colStep + 260);
+  const waveDelay = motionDelay(mode, 220);
 
   useEffect(() => {
     if (!nativeAnimated) {
@@ -76,12 +83,12 @@ export function CalendarHeatmap({
     Animated.timing(wave, {
       toValue: 1,
       duration: waveDuration,
-      delay: 220,
+      delay: waveDelay,
       easing: EASE.entrance,
       useNativeDriver: false,
     }).start();
     return () => wave.stopAnimation();
-  }, [nativeAnimated, wave, dataKey, waveDuration]);
+  }, [nativeAnimated, wave, dataKey, waveDuration, waveDelay]);
 
   useLayoutEffect(() => {
     if (!active || Platform.OS !== 'web' || reduced) return;
@@ -89,19 +96,23 @@ export function CalendarHeatmap({
     if (!host || typeof host.querySelectorAll !== 'function') return;
     const cells = Array.from(host.querySelectorAll('[data-heat]')) as HTMLElement[];
     if (!cells.length) return;
-    const colStep = Math.min(30, Math.max(8, 640 / Math.max(1, numWeeks)));
-    const baseDelay = 250;
+    const colStep = mode === 'fast'
+      ? Math.min(10, Math.max(3, 260 / Math.max(1, numWeeks)))
+      : Math.min(30, Math.max(8, 640 / Math.max(1, numWeeks)));
+    const baseDelay = motionDelay(mode, 250);
+    const maxDelay = mode === 'fast' ? 220 : 900;
+    const cellDuration = motionDuration(mode, 240);
     const timers: ReturnType<typeof setTimeout>[] = [];
     cells.forEach((cell) => {
       const col = Number(cell.getAttribute('data-col') ?? 0);
       const row = Number(cell.getAttribute('data-row') ?? 0);
-      const delay = Math.min(baseDelay + col * colStep + row * 6, 900);
+      const delay = Math.min(baseDelay + col * colStep + row * (mode === 'fast' ? 2 : 6), maxDelay);
       cell.style.opacity = '0';
       cell.style.transform = 'scale(0.6)';
       timers.push(
         setTimeout(() => {
           cell.style.transition =
-            'opacity 240ms cubic-bezier(0.16, 1, 0.3, 1), transform 240ms cubic-bezier(0.16, 1, 0.3, 1)';
+            `opacity ${cellDuration}ms cubic-bezier(0.16, 1, 0.3, 1), transform ${cellDuration}ms cubic-bezier(0.16, 1, 0.3, 1)`;
           cell.style.opacity = '1';
           cell.style.transform = 'scale(1)';
         }, delay),
@@ -116,7 +127,7 @@ export function CalendarHeatmap({
       });
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [active, reduced, dataKey]);
+  }, [active, reduced, dataKey, mode]);
 
   // Build clean, non-overlapping month header labels
   const monthLabels: { text: string; colIndex: number }[] = [];
@@ -197,8 +208,8 @@ export function CalendarHeatmap({
                 columnStyle = {
                   opacity: columnAnim,
                   transform: [
-                    { translateY: columnAnim.interpolate({ inputRange: [0, 1], outputRange: [6, 0] }) },
-                    { scale: columnAnim.interpolate({ inputRange: [0, 1], outputRange: [0.9, 1] }) },
+                    { translateY: columnAnim.interpolate({ inputRange: [0, 1], outputRange: [motionTravel(mode, 6), 0] }) },
+                    { scale: columnAnim.interpolate({ inputRange: [0, 1], outputRange: [mode === 'fast' ? 0.95 : 0.9, 1] }) },
                   ],
                 };
               }
