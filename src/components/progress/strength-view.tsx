@@ -103,12 +103,12 @@ export function StrengthView({
   const exVolUser = toUserVolume(exVolKg, weightUnit);
   const exVolFormatted = exVolKg > 0
     ? (exVolUser >= 1000 ? `${(exVolUser / 1000).toFixed(1)}k` : `${Math.round(exVolUser)} ${weightUnit}`)
-    : '—';
+    : '-';
 
   const consistencyScore = workouts.length > 0 ? consistencyPct(workouts, 28) : null;
 
   // Top Sets is a personal best-board across every exercise: the single
-  // strongest set (by estimated 1RM) per lift, ranked — so no exercise shows
+  // strongest set (by estimated 1RM) per lift, ranked - so no exercise shows
   // the same set repeated four times, and the list stays diverse.
   const bestByExercise = new Map<string, { weightKg: number; reps: number; date: string }>();
   for (const w of range) {
@@ -138,14 +138,14 @@ export function StrengthView({
               ? `${deltaPct >= 0 ? '+' : ''}${deltaPct}%`
               : validVals.length === 1
               ? `${validVals[0].value} ${repsMode ? 'reps' : weightUnit}`
-              : '—'
+              : '-'
           }
           accent={deltaPct != null ? deltaPct >= 0 : validVals.length === 1}
           icon="trending-up"
           flex1
         />
         <SummaryCard label="Volume" value={exVolFormatted} accent={exVolKg > 0} icon="layers" flex1 />
-        <SummaryCard label="28d activity" value={consistencyScore != null ? `${consistencyScore}%` : '—'} icon="checkmark-done" flex1 />
+        <SummaryCard label="28d activity" value={consistencyScore != null ? `${consistencyScore}%` : '-'} icon="checkmark-done" flex1 />
       </Row>
 
       <MotionReveal variant="fade" delay={60} observe={false}>
@@ -169,7 +169,7 @@ export function StrengthView({
               {repsMode ? 'Best reps' : 'Estimated 1RM'}
             </T>
             <T variant="numLg" accent style={{ marginTop: 4 }}>
-              {peak ? `${peak} ${repsMode ? 'reps' : weightUnit}` : '—'}
+              {peak ? `${peak} ${repsMode ? 'reps' : weightUnit}` : '-'}
             </T>
           </View>
           {deltaPct != null && deltaPct !== 0 ? (

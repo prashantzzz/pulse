@@ -95,7 +95,7 @@ describe('records data layer (all metrics from real history)', () => {
         makeWorkoutExercise('bench-press', [
           makeSet({ weightKg: 200, reps: 5, completed: false }), // ignored
           makeSet({ weightKg: 100, reps: 5 }),
-          makeSet({ weightKg: 90, reps: 5 }), // below the best — no event
+          makeSet({ weightKg: 90, reps: 5 }), // below the best - no event
         ]),
       ]),
     ];

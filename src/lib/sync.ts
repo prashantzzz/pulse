@@ -662,7 +662,7 @@ export async function flushOfflineSyncQueue(): Promise<boolean> {
     // must NOT be executed under User B's session.
     const { data: { user: currentUser } } = await supabase.auth.getUser();
     if (!currentUser?.id) {
-      // No authenticated user — do not process any queued mutations.
+      // No authenticated user - do not process any queued mutations.
       isFlushing = false;
       return false;
     }
@@ -685,7 +685,7 @@ export async function flushOfflineSyncQueue(): Promise<boolean> {
           '[Security] Discarding offline mutation: userId mismatch.',
           `Queue item userId=${item.userId}, current session userId=${currentUserId}. Mutation type=${item.type}`
         );
-        // Drop silently — do NOT add to remaining (discard the item).
+        // Drop silently - do NOT add to remaining (discard the item).
         continue;
       }
 
@@ -905,7 +905,7 @@ function withPlanLock<T>(fn: () => Promise<T>): Promise<T> {
  * Sign-out clears the local store (privacy), so if anything prevented the last
  * plan changes from reaching the cloud, they were gone forever. The backup is
  * written on every successful sync and right before the local cache is
- * cleared, and is restored when a user signs back in to an empty cloud — a
+ * cleared, and is restored when a user signs back in to an empty cloud - a
  * last line of defence against production data loss.
  */
 const PLAN_BACKUP_PREFIX = '@nextrep_plans_backup_';
@@ -945,7 +945,7 @@ export async function clearPlansBackup(userId: string): Promise<void> {
  * failure. Exercise rows are upserted BEFORE stale rows are removed, so a
  * failed write (missing exercise in the server catalog, transient error,
  * interrupted request) can never wipe the exercises already stored in the
- * cloud — the caller retries instead of silently saving an empty plan.
+ * cloud - the caller retries instead of silently saving an empty plan.
  */
 async function pushPlanToCloudUnlocked(
   userId: string,

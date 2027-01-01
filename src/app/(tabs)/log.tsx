@@ -33,7 +33,7 @@ export default function LogScreen() {
   const pendingRoute = useRef<string | null>(null);
   const setPendingRoute = (path: string | null) => { pendingRoute.current = path; };
 
-  // Navigate only once the bottom sheet has closed — pushing a screen or
+  // Navigate only once the bottom sheet has closed - pushing a screen or
   // switching tabs while the Modal is still mounted is unreliable on web and
   // Android (the target screen flashes then reverts).
   useEffect(() => {
@@ -61,7 +61,7 @@ export default function LogScreen() {
           What are we doing?
         </T>
         <T variant="small" dim style={{ marginTop: 4 }}>
-          Logging a set should take a few seconds — that&apos;s the whole point.
+          Logging a set should take a few seconds - that&apos;s the whole point.
         </T>
       </View>
       </MotionReveal>

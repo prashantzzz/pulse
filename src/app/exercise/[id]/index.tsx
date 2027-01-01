@@ -241,7 +241,7 @@ export default function ExerciseDetailScreen() {
             return (
               <Section title="Swap Exercise">
                 <T variant="small" dim style={{ fontSize: 12, marginBottom: spacing.sm }}>
-                  Same movement, different setup — one is clearly recommended.
+                  Same movement, different setup - one is clearly recommended.
                 </T>
                 <Card
                   onPress={() =>
@@ -383,7 +383,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   // Full-bleed dark panel: the carousel viewport clips + rounds the edges, so
-  // this card must cover its whole page — its own rounded corners or border
+  // this card must cover its whole page - its own rounded corners or border
   // would leave transparent/light pixels at the seam where the white video
   // card behind it could show through.
   muscleCard: {

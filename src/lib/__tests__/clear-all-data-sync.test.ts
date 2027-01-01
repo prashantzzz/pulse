@@ -206,7 +206,7 @@ describe('Clear All Data & Cloud Wipe Verification', () => {
     }
 
     // The wipe could not reach the cloud, but the local state is gone and the
-    // backup must be gone too — otherwise the next sync would restore it.
+    // backup must be gone too - otherwise the next sync would restore it.
     expect(await loadPlansBackup(TEST_USER_ID)).toEqual([]);
     expect(usePulse.getState().plans).toEqual([]);
     expect(usePulse.getState().workouts).toEqual([]);

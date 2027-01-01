@@ -33,7 +33,7 @@ function collectText(renderer: ReactTestRenderer): string {
     .replace(/\s+/g, ' ');
 }
 
-describe('Personal Records picker — catalog total is never revealed (negative case)', () => {
+describe('Personal Records picker - catalog total is never revealed (negative case)', () => {
   let renderer: ReactTestRenderer | null = null;
 
   afterEach(() => {

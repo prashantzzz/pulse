@@ -1,5 +1,5 @@
 /**
- * Plate calculator — the fewest standard plates per side for a target load.
+ * Plate calculator - the fewest standard plates per side for a target load.
  *
  * Pure and deterministic: given the total weight on the bar (target) and the
  * bar weight itself, it splits the remainder in two and greedily builds each

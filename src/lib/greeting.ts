@@ -1,5 +1,5 @@
 /**
- * Home-screen greeting — time-of-day heading plus a rotating motivational
+ * Home-screen greeting - time-of-day heading plus a rotating motivational
  * subheading. The subheading is picked deterministically per day (not per
  * render) so it changes every day without flickering on re-render.
  */

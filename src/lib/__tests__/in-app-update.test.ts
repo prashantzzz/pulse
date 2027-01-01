@@ -7,7 +7,7 @@ import { shouldPromptForUpdate } from '../in-app-update';
 const DAY_MS = 24 * 60 * 60 * 1000;
 const NOW = 1_800_000_000_000;
 
-describe('Play Store update prompt — at most once per day per version', () => {
+describe('Play Store update prompt - at most once per day per version', () => {
   it('prompts when nothing was stored yet', () => {
     expect(shouldPromptForUpdate(null, '42', NOW)).toBe(true);
   });

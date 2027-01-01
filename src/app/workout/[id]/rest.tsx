@@ -107,7 +107,7 @@ export default function RestTimerScreen() {
         {done ? (
           <View style={{ alignItems: 'center', marginTop: spacing.xl }}>
             <T variant="h3" accent>
-              Rest over — let&apos;s go!
+              Rest over - let&apos;s go!
             </T>
             <Button label="Next Set" icon="arrow-forward" full size="lg" style={{ marginTop: spacing.md, minWidth: 220 }} onPress={() => router.replace(`/workout/${id}` as never)} />
           </View>

@@ -31,7 +31,7 @@ const CHART_MONTHS = 6;
 const RANK_TINTS = [colors.gold, '#C7CED8', colors.orange];
 
 /**
- * Records tab: the user's strongest lifts — manual PRs + workout bests, ranked
+ * Records tab: the user's strongest lifts - manual PRs + workout bests, ranked
  * by estimated 1RM. Every number is derived from real history (lib/records.ts).
  */
 export function RecordsView({ workouts }: { workouts: Workout[] }) {
@@ -98,7 +98,7 @@ export function RecordsView({ workouts }: { workouts: Workout[] }) {
           tint={colors.accentDim}
           badge={e1rmBadge}
           badgeSub={e1rmBadge ? 'vs prior 3M' : undefined}
-          value={summary.bestE1rm > 0 ? formatUserWeightWithUnit(summary.bestE1rm, weightUnit) : '—'}
+          value={summary.bestE1rm > 0 ? formatUserWeightWithUnit(summary.bestE1rm, weightUnit) : '-'}
           label="Best 1RM">
           {e1rmLine.some((v) => v > 0) ? (
             <Sparkline data={e1rmLine} width={52} height={26} color={colors.accentDim} />

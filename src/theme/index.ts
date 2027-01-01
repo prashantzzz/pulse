@@ -1,5 +1,5 @@
 /**
- * PULSE design system — dark premium athletic theme.
+ * PULSE design system - dark premium athletic theme.
  * The accent family (accent/accentSoft/gradients) is user-selectable;
  * the rest of the palette is fixed.
  */
@@ -96,7 +96,7 @@ function notifyAccentChange(): void {
 }
 
 /**
- * Subscribe the calling component to accent changes — call it at the top of
+ * Subscribe the calling component to accent changes - call it at the top of
  * any screen/component that renders theme colors so it re-renders (and reads
  * the fresh `colors.*` / `gradients.*` values) the moment the user picks a new
  * accent, without needing a navigation or app restart.
@@ -117,7 +117,7 @@ export function useAccent(): AccentKey {
 
 /**
  * Swap the live accent family in place. Call before rendering so every
- * component — including those reading `colors.accent` during render — picks
+ * component - including those reading `colors.accent` during render - picks
  * up the new palette.
  */
 export function applyAccent(key: AccentKey): void {
@@ -139,7 +139,7 @@ export function applyAccent(key: AccentKey): void {
 }
 
 /**
- * A dark, near-black tint of a color — used as the base of subtle brand
+ * A dark, near-black tint of a color - used as the base of subtle brand
  * gradients (streak banners, hero cards) so they follow the selected accent
  * instead of staying lime-green.
  */
@@ -166,7 +166,7 @@ export const colors = {
   textDim: '#A7AEBA',
   textMuted: '#66707E',
 
-  // Brand — default Mint (swappable via applyAccent)
+  // Brand - default Mint (swappable via applyAccent)
   accent: '#34D399',
   accentDim: '#10B981',
   accentDeep: '#047857',
@@ -234,7 +234,7 @@ export const gradients = {
 
 export type GradientKey = keyof typeof gradients;
 
-/** Fonts — Space Grotesk for display, Inter for body */
+/** Fonts - Space Grotesk for display, Inter for body */
 export const fonts = {
   display: 'SpaceGrotesk_700Bold',
   displayMedium: 'SpaceGrotesk_500Medium',

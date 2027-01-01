@@ -1,5 +1,5 @@
 /**
- * Security Regression Tests — Authorization & Hardening
+ * Security Regression Tests - Authorization & Hardening
  *
  * Covers:
  *   1. Offline queue cross-user isolation (mutation userId mismatch → discard)
@@ -39,7 +39,7 @@ jest.mock('../supabase', () => ({
 
 // ─── 1. Offline Queue Cross-User Isolation ────────────────────────────────────
 
-describe('Offline Queue — Cross-User Mutation Isolation', () => {
+describe('Offline Queue - Cross-User Mutation Isolation', () => {
   const USER_A_ID = 'aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa';
   const USER_B_ID = 'bbbbbbbb-bbbb-4bbb-bbbb-bbbbbbbbbbbb';
 
@@ -68,7 +68,7 @@ describe('Offline Queue — Cross-User Mutation Isolation', () => {
       timestamp: Date.now(),
     });
 
-    // Verify queue is now empty — the cross-user item was dropped
+    // Verify queue is now empty - the cross-user item was dropped
     const raw = await AsyncStorage.getItem('@nextrep_offline_sync_queue');
     const remaining = raw ? JSON.parse(raw) : [];
     expect(remaining).toHaveLength(0);
@@ -95,7 +95,7 @@ describe('Offline Queue — Cross-User Mutation Isolation', () => {
 
 // ─── 2. CSV Import Security ───────────────────────────────────────────────────
 
-describe('CSV Import — Security Limits', () => {
+describe('CSV Import - Security Limits', () => {
   it('rejects files exceeding the max size limit', () => {
     const oversize = 'x'.repeat(CSV_MAX_BYTES + 1);
     const result = parseWorkoutsCsv(oversize);
@@ -120,7 +120,7 @@ describe('CSV Import — Security Limits', () => {
       `${longTitle},2026-08-14T10:00:00Z,2026-08-14T11:00:00Z,,Bench Press,,notes,1,normal,100,5,,,`,
     ].join('\n');
     const result = parseWorkoutsCsv(csv);
-    // No error — should parse successfully with truncated title
+    // No error - should parse successfully with truncated title
     expect(result.error).toBeUndefined();
     if (result.workouts.length > 0) {
       expect(result.workouts[0].title.length).toBeLessThanOrEqual(200);
@@ -267,7 +267,7 @@ describe('CSV Import — Security Limits', () => {
 
 // ─── 3. Deep Link Parameter Validation ───────────────────────────────────────
 
-describe('Deep Link — UUID Validation', () => {
+describe('Deep Link - UUID Validation', () => {
   const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
   it('validates well-formed UUIDs correctly', () => {
@@ -292,7 +292,7 @@ describe('Deep Link — UUID Validation', () => {
 
 // ─── 4. Pending Invite UUID Validation ───────────────────────────────────────
 
-describe('savePendingInvite — UUID Validation', () => {
+describe('savePendingInvite - UUID Validation', () => {
   beforeEach(async () => {
     await AsyncStorage.clear();
   });

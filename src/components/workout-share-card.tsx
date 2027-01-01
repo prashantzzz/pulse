@@ -98,7 +98,7 @@ export const WorkoutShareCard = forwardRef<WorkoutShareCardHandle, WorkoutShareC
       : stats.distanceKm > 0 ? `${stats.distanceKm.toFixed(2)} km`
       : stats.durationSec > 0 ? `${stats.durationSec}s` : `${stats.reps} reps`;
     const volumeLabel = stats.volumeKg > 0 ? 'Total Volume' : stats.distanceKm > 0 ? 'Distance' : stats.durationSec > 0 ? 'Timed work' : 'Repetitions';
-    const prValue = prs.length > 0 ? String(prs.length) : hasBaseline ? '0' : '—';
+    const prValue = prs.length > 0 ? String(prs.length) : hasBaseline ? '0' : '-';
     const figureHeight = 160 * scale;
     const figureWidth = figureHeight / 2;
     const shareTitle = `NextRep: ${workout.title} Completed`;
@@ -206,7 +206,7 @@ export const WorkoutShareCard = forwardRef<WorkoutShareCardHandle, WorkoutShareC
             const width = event.nativeEvent.layout.width;
             setCanvasWidth((current) => (Math.abs(current - width) > 0.5 ? width : current));
           }}>
-          {/* Crisp gym photograph — the subject stays readable behind the type */}
+          {/* Crisp gym photograph - the subject stays readable behind the type */}
           <ExpoImage
             source={require('../../assets/images/gym-atmosphere.jpg')}
             style={StyleSheet.absoluteFill}
@@ -255,7 +255,7 @@ export const WorkoutShareCard = forwardRef<WorkoutShareCardHandle, WorkoutShareC
 
           <View style={styles.cardBody}>
             <View>
-              {/* Brand — present, never dominant */}
+              {/* Brand - present, never dominant */}
               <View style={styles.brandRow}>
                 <Image
                   source={require('../../assets/images/logo.png')}
@@ -297,7 +297,7 @@ export const WorkoutShareCard = forwardRef<WorkoutShareCardHandle, WorkoutShareC
                 </View>
               </View>
 
-              {/* Primary metrics — one quiet glass surface, three clear numbers */}
+              {/* Primary metrics - one quiet glass surface, three clear numbers */}
               <View style={styles.statsTray}>
                 <View style={styles.topHighlight} pointerEvents="none" />
                 <View style={styles.statCell}>
@@ -368,14 +368,14 @@ export const WorkoutShareCard = forwardRef<WorkoutShareCardHandle, WorkoutShareC
               </View>
             </View>
 
-            {/* Signature — part of the social artwork, not an app button */}
+            {/* Signature - part of the social artwork, not an app button */}
             <View style={styles.signature}>
               <View style={[styles.signatureRule, { backgroundColor: accent }]} />
               <T style={styles.signatureText}>STRONGER EVERY REP</T>
             </View>
           </View>
 
-          {/* Foreground dumbbell corner — sits above every card element */}
+          {/* Foreground dumbbell corner - sits above every card element */}
           <ExpoImage
             source={require('../../assets/images/dumbbell-corner.png')}
             style={styles.dumbbellOverlay}

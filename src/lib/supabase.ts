@@ -2,8 +2,8 @@
  * Supabase client for PULSE.
  *
  * Configure via environment variables:
- *   EXPO_PUBLIC_SUPABASE_URL   — project URL (e.g. https://xyz.supabase.co)
- *   EXPO_PUBLIC_SUPABASE_ANON_KEY — anon/public key
+ *   EXPO_PUBLIC_SUPABASE_URL   - project URL (e.g. https://xyz.supabase.co)
+ *   EXPO_PUBLIC_SUPABASE_ANON_KEY - anon/public key
  *
  * Persists user session to AsyncStorage for mobile/offline support.
  */

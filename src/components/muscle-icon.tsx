@@ -10,7 +10,7 @@ import type { MuscleGroup } from '../types';
 type MciName = React.ComponentProps<typeof MaterialCommunityIcons>['name'];
 
 /**
- * Production icon per muscle group (MaterialCommunityIcons — bundled with
+ * Production icon per muscle group (MaterialCommunityIcons - bundled with
  * @expo/vector-icons), used as exercise thumbnails. Replaces the old hand-drawn
  * SVG glyphs so every icon is a real, recognizable glyph.
  */
@@ -81,7 +81,7 @@ export function ExerciseThumb({
   icon?: React.ReactNode;
   rounded?: number;
   useThemeAccent?: boolean;
-  /** Frost the photo (static GPU blur — cheap, no per-frame cost) */
+  /** Frost the photo (static GPU blur - cheap, no per-frame cost) */
   blurred?: boolean;
 }) {
   const accentKey = useAccent();

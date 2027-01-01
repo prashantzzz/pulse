@@ -794,7 +794,7 @@ export default function BuilderScreen() {
         onClose={() => setSwapIndex(null)}
         title={swapEx ? `Swap ${swapEx.name}` : 'Swap Exercise'}>
         <T variant="small" dim style={{ marginBottom: spacing.md }}>
-          Replace with a similar exercise — sets and target reps stay preserved.
+          Replace with a similar exercise - sets and target reps stay preserved.
         </T>
         <View style={{ gap: spacing.xs }}>
           {swapCandidates.map((alt) => (
@@ -850,7 +850,7 @@ export default function BuilderScreen() {
         onClose={() => setConfirmDelete(false)}
         title={plan ? `Delete ${plan.title}?` : 'Delete plan?'}>
         <T variant="small" dim style={{ fontSize: 13, marginBottom: spacing.lg }}>
-          This only removes the plan from My Workouts — your logged workout history is untouched.
+          This only removes the plan from My Workouts - your logged workout history is untouched.
         </T>
         <Row gap={spacing.sm}>
           <Button

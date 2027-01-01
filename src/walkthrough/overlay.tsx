@@ -1,9 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect } from 'react';
 import {
-  Animated,
   BackHandler,
-  Easing,
   Platform,
   Pressable,
   StyleSheet,
@@ -13,13 +11,19 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { T } from '../components/Text';
-import { useAnimatedValue } from '../lib/useAnimatedValue';
 import { colors, radius, spacing, useAccent } from '../theme';
 import { useWalkthrough, type WalkthroughRect } from './context';
 
 const FULL_INSET = { position: 'absolute' as const, top: 0, left: 0, right: 0, bottom: 0 };
 
-function clampHole(rect: WalkthroughRect, winW: number, winH: number, pad = 6) {
+interface Hole {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+function clampHole(rect: WalkthroughRect, winW: number, winH: number, pad = 6): Hole {
   const x = Math.max(0, rect.x - pad);
   const y = Math.max(0, rect.y - pad);
   const right = Math.min(winW, rect.x + rect.width + pad);
@@ -30,6 +34,41 @@ function clampHole(rect: WalkthroughRect, winW: number, winH: number, pad = 6) {
     w: Math.max(0, right - x),
     h: Math.max(0, bottom - y),
   };
+}
+
+/**
+ * Partition the screen into rectangles that cover everything except the given
+ * holes. Works for one hole (target) or two holes (target + active tab icon).
+ */
+function buildDimBlocks(holes: Hole[], winW: number, winH: number) {
+  const blocks: Hole[] = [];
+  const visible = holes.filter((h) => h.w > 0 && h.h > 0);
+  if (visible.length === 0) return [{ x: 0, y: 0, w: winW, h: winH }];
+  const ys = Array.from(
+    new Set([0, winH, ...visible.flatMap((h) => [h.y, h.y + h.h])]),
+  )
+    .filter((y) => y >= 0 && y <= winH)
+    .sort((a, b) => a - b);
+
+  for (let i = 0; i < ys.length - 1; i += 1) {
+    const y = ys[i];
+    const bottom = ys[i + 1];
+    if (bottom - y <= 0.5) continue;
+    const active = visible
+      .filter((h) => h.y <= y + 0.5 && h.y + h.h >= bottom - 0.5)
+      .sort((a, b) => a.x - b.x);
+    let x = 0;
+    for (const h of active) {
+      if (h.x > x + 0.5) {
+        blocks.push({ x, y, w: h.x - x, h: bottom - y });
+      }
+      x = Math.max(x, h.x + h.w);
+    }
+    if (x < winW - 0.5) {
+      blocks.push({ x, y, w: winW - x, h: bottom - y });
+    }
+  }
+  return blocks;
 }
 
 function DimBlock({
@@ -54,16 +93,20 @@ function DimBlock({
 
 export function WalkthroughOverlay() {
   useAccent();
-  const { active, stepIndex, step, totalSteps, targetRect, next, back, close, refreshTarget } =
-    useWalkthrough();
+  const {
+    active,
+    stepIndex,
+    step,
+    totalSteps,
+    targetRect,
+    navRect,
+    next,
+    back,
+    close,
+    refreshTarget,
+  } = useWalkthrough();
   const { width: winW, height: winH } = useWindowDimensions();
   const insets = useSafeAreaInsets();
-  const stepId = step?.id ?? '';
-  const [cardLayout, setCardLayout] = useState<{ stepId: string; height: number }>({
-    stepId: '',
-    height: 0,
-  });
-  const cardHeight = cardLayout.stepId === stepId ? cardLayout.height : 0;
 
   useEffect(() => {
     if (!active) return;
@@ -81,98 +124,74 @@ export function WalkthroughOverlay() {
     refreshTarget();
   }, [active, winW, winH, refreshTarget]);
 
-  const isTabScreen = !step || step.screen !== 'settings';
-  const topReserve = insets.top + 10;
+  if (!active || !step) return null;
+
+  const isTabScreen = step.screen !== 'settings';
+  const needsNavHole = isTabScreen;
   const bottomReserve = insets.bottom + (isTabScreen ? 96 : 16);
   const cardWidth = Math.min(winW - 32, 360);
-  const estimatedCardHeight = cardHeight || 232;
+  const popupLeft = Math.max(16, (winW - cardWidth) / 2);
 
   const hole = targetRect ? clampHole(targetRect, winW, winH) : null;
   const hasHole = Boolean(hole && hole.w > 2 && hole.h > 2);
-  const gap = 14;
+  const navHole = navRect ? clampHole(navRect, winW, winH, 5) : null;
+  const hasNavHole = Boolean(navHole && navHole.w > 2 && navHole.h > 2);
 
-  let popupTop = Math.max(topReserve, (winH - estimatedCardHeight) / 2);
-  if (hole && hasHole) {
-    const belowTop = hole.y + hole.h + gap;
-    const spaceBelow = winH - bottomReserve - belowTop;
-    const spaceAbove = hole.y - topReserve - gap;
-    if (spaceBelow >= estimatedCardHeight) {
-      popupTop = belowTop;
-    } else if (spaceAbove >= estimatedCardHeight) {
-      popupTop = hole.y - gap - estimatedCardHeight;
-    } else if (spaceBelow >= spaceAbove) {
-      popupTop = belowTop;
-    } else {
-      popupTop = hole.y - gap - estimatedCardHeight;
-    }
-  }
-  const maxPopupTop = Math.max(topReserve, winH - bottomReserve - estimatedCardHeight);
-  popupTop = Math.min(Math.max(popupTop, topReserve), maxPopupTop);
-  const popupLeft = Math.max(16, (winW - cardWidth) / 2);
-  const popupTopAnim = useAnimatedValue(popupTop);
-
-  // Glide the popup to its new anchor when the spotlight settles or the screen
-  // changes, instead of teleporting.
-  useEffect(() => {
-    if (!active || !step) return;
-    popupTopAnim.stopAnimation();
-    Animated.timing(popupTopAnim, {
-      toValue: popupTop,
-      duration: 230,
-      easing: Easing.out(Easing.cubic),
-      useNativeDriver: false,
-    }).start();
-    return () => popupTopAnim.stopAnimation();
-  }, [active, step, popupTop, popupTopAnim]);
-
-  if (!active || !step) return null;
+  // On tab screens wait for both the section target and the active nav icon so
+  // the spotlight never appears without the lit navigation icon.
+  const spotlightVisible = hasHole && (!needsNavHole || hasNavHole);
+  const holes: Hole[] = [];
+  if (spotlightVisible && hole) holes.push(hole);
+  if (spotlightVisible && needsNavHole && navHole) holes.push(navHole);
+  const dimBlocks = spotlightVisible ? buildDimBlocks(holes, winW, winH) : [];
 
   const stepIsLast = stepIndex >= totalSteps - 1;
 
   return (
     <View pointerEvents="box-none" style={styles.root}>
-      {!hasHole ? (
-        // No dim while the target is being measured or scrolled into view: the
-        // screen transition/scroll stays clearly visible, while an invisible
-        // shield still blocks accidental background taps.
+      {!spotlightVisible ? (
+        // Keep transitions/scroll animations visible while still blocking
+        // accidental background taps.
         <DimBlock dim={false} style={FULL_INSET} />
       ) : (
-        hole && (
-          <>
-            {hole.y > 0 ? <DimBlock style={{ left: 0, top: 0, right: 0, height: hole.y }} /> : null}
-            {hole.y + hole.h < winH ? (
-              <DimBlock style={{ left: 0, top: hole.y + hole.h, right: 0, bottom: 0 }} />
-            ) : null}
-            {hole.x > 0 ? (
-              <DimBlock style={{ left: 0, top: hole.y, width: hole.x, height: hole.h }} />
-            ) : null}
-            {hole.x + hole.w < winW ? (
-              <DimBlock style={{ left: hole.x + hole.w, top: hole.y, right: 0, height: hole.h }} />
-            ) : null}
-            {!step.interactive ? (
-              // Invisible blocker: keeps background taps off the lit target
-              // without putting any dim layer over it.
-              <DimBlock
-                dim={false}
-                style={{ left: hole.x, top: hole.y, width: hole.w, height: hole.h }}
-              />
-            ) : null}
-          </>
-        )
+        <>
+          {dimBlocks.map((block, index) => (
+            <DimBlock
+              key={`dim-${index}`}
+              style={{
+                position: 'absolute',
+                left: block.x,
+                top: block.y,
+                width: block.w,
+                height: block.h,
+              }}
+            />
+          ))}
+          {hole && !step.interactive ? (
+            // Invisible blocker: intercepts taps on the lit target without
+            // dimming it. Interactive steps pass taps through to the target.
+            <DimBlock
+              dim={false}
+              style={{ left: hole.x, top: hole.y, width: hole.w, height: hole.h }}
+            />
+          ) : null}
+          {needsNavHole && navHole ? (
+            // The active nav icon is lit for orientation, but navigation stays
+            // locked to the tour controls.
+            <DimBlock
+              dim={false}
+              style={{ left: navHole.x, top: navHole.y, width: navHole.w, height: navHole.h }}
+            />
+          ) : null}
+        </>
       )}
 
-      <Animated.View
-        onLayout={(e) => {
-          const h = e.nativeEvent.layout.height;
-          if (h > 0 && (cardLayout.stepId !== stepId || Math.abs(h - cardLayout.height) > 1)) {
-            setCardLayout({ stepId, height: h });
-          }
-        }}
+      <View
         style={[
           styles.card,
           {
             left: popupLeft,
-            top: popupTopAnim,
+            bottom: bottomReserve,
             width: cardWidth,
             borderColor: `${colors.accent}55`,
             backgroundColor: colors.surface,
@@ -244,7 +263,7 @@ export function WalkthroughOverlay() {
             </Pressable>
           </View>
         </View>
-      </Animated.View>
+      </View>
     </View>
   );
 }

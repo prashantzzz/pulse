@@ -102,7 +102,7 @@ export default function ChallengeScreen() {
       const typeIsValid = rawType === '' || allowedTypes.includes(rawType);
 
       if (rawFrom && !fromIsValid) {
-        // Silently ignore malformed deep links — don't toast or alert
+        // Silently ignore malformed deep links - don't toast or alert
         return;
       }
 
@@ -110,7 +110,7 @@ export default function ChallengeScreen() {
         return;
       }
 
-      // Sanitize display strings — strip control characters and HTML-like content
+      // Sanitize display strings - strip control characters and HTML-like content
       const sanitize = (s: string) => s.replace(/[<>"'`\x00-\x1F\x7F]/g, '').trim();
       const safeName = sanitize(rawName) || 'A friend';
       const safeTitle = sanitize(rawTitle) || 'Most workouts this week';
@@ -129,7 +129,7 @@ export default function ChallengeScreen() {
         await savePendingInvite(inv);
         setIncomingInvite(inv);
       } else if (!rawFrom) {
-        // No deep link params — check for a previously stored invite
+        // No deep link params - check for a previously stored invite
         const stored = await getPendingInvite();
         if (stored && stored.fromUserId !== user?.id && uuidPattern.test(stored.fromUserId)) {
           setIncomingInvite(stored);
@@ -523,7 +523,7 @@ export default function ChallengeScreen() {
             </View>
           </Row>
           <T variant="small" dim center style={{ marginTop: spacing.md }}>
-            &quot;{c.title}&quot; — the loser buys protein. 🤝
+            &quot;{c.title}&quot; - the loser buys protein. 🤝
           </T>
         </View>
 

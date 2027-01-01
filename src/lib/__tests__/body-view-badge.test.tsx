@@ -46,7 +46,7 @@ function collectText(renderer: ReactTestRenderer): string {
     .replace(/\s+/g, ' ');
 }
 
-describe('Body tab — journey badge copy (negative cases)', () => {
+describe('Body tab - journey badge copy (negative cases)', () => {
   let renderer: ReactTestRenderer | null = null;
 
   afterEach(() => {

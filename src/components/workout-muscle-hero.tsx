@@ -147,7 +147,7 @@ export function WorkoutMuscleHero({
 
   return (
     <View style={[styles.container, { height }]}>
-      {/* Optional enclosure — the share card already provides a larger glass panel. */}
+      {/* Optional enclosure - the share card already provides a larger glass panel. */}
       <View
         style={[
           styles.roundedRectangleEnclosure,

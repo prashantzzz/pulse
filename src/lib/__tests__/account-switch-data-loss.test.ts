@@ -403,7 +403,7 @@ describe('Critical: plans must survive account switching and a delayed sort_orde
     await mockCloud.authEventCallback!('SIGNED_IN', { user: { id: USER_B, email: 'b@example.com' } });
     await new Promise((r) => setTimeout(r, 10));
 
-    // B must see only B's plans (none) — A's local plans must not leak across.
+    // B must see only B's plans (none) - A's local plans must not leak across.
     expect(usePulse.getState().plans).toHaveLength(0);
     expect(mockCloud.workout_plans.filter((p) => p.user_id === USER_B)).toHaveLength(0);
     // A's cloud copy stays intact, and A's routine was backed up locally.

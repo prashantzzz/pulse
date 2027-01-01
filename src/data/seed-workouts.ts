@@ -1,5 +1,5 @@
 /**
- * AUTO-GENERATED from `src/data/seed-workouts.csv` — do not edit by hand.
+ * AUTO-GENERATED from `src/data/seed-workouts.csv` - do not edit by hand.
  * Regenerate with:  node scripts/gen-seed-workouts.mjs
  *
  * The user's real training history (imported from their tracker CSV) is the

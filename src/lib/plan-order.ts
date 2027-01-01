@@ -52,7 +52,7 @@ export function applyPlanOrder(
  * Computes the projected layout for a drag of `dragId` by `dy` pixels.
  *
  * Row tops are always derived from the live id order plus each row's measured
- * height and the constant flex gap — never from cached `onLayout` coordinates.
+ * height and the constant flex gap - never from cached `onLayout` coordinates.
  * On web (react-native-web) `onLayout` is driven by a `ResizeObserver` and
  * therefore only fires on size changes: a card that merely moves to a new slot
  * keeps its stale y, which used to corrupt every drag after the first. Heights

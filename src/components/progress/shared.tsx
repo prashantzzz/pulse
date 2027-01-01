@@ -70,7 +70,7 @@ export const DISTINCT_CHART_COLORS = [
 ];
 
 /**
- * Chart series colors — the first slice follows the live accent, the rest use
+ * Chart series colors - the first slice follows the live accent, the rest use
  * distinct, vibrant high-contrast colors without repeating or clashing with the accent.
  */
 export function chartColor(i: number): string {

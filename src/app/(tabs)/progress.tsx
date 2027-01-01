@@ -60,7 +60,7 @@ export default function ProgressScreen() {
 
   const chartW = Math.min(width - 32, 600) - 32;
 
-  // exercises for the picker sheet — includes exercises from both active plans
+  // exercises for the picker sheet - includes exercises from both active plans
   // and logged workout history (deduped), falling back to core compounds when empty
   const workoutExIds = workouts.flatMap((w) => w.exercises.map((e) => e.exerciseId));
   const planExIds = plans.flatMap((p) => p.exercises.map((e) => e.exerciseId));

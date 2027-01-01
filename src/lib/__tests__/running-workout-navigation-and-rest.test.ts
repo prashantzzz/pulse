@@ -121,7 +121,7 @@ describe('Running Workout Screen Back Navigation & Rest UI', () => {
       handled = backHandlerCallback!();
     });
 
-    // Back press is consumed (returns true) and the menu opens — no direct navigation
+    // Back press is consumed (returns true) and the menu opens - no direct navigation
     expect(handled).toBe(true);
     expect(mockBack).not.toHaveBeenCalled();
     expect(mockReplace).not.toHaveBeenCalled();
@@ -139,11 +139,11 @@ describe('Running Workout Screen Back Navigation & Rest UI', () => {
 
     expect(backHandlerCallback).toBeDefined();
 
-    // First press — opens menu
+    // First press - opens menu
     act(() => {
       backHandlerCallback!();
     });
-    // Second press — menu is open, so it closes (no navigation)
+    // Second press - menu is open, so it closes (no navigation)
     act(() => {
       backHandlerCallback!();
     });
@@ -228,7 +228,7 @@ describe('Running Workout Screen Back Navigation & Rest UI', () => {
       root = renderer.create(React.createElement(ActiveWorkoutScreen));
     });
 
-    // Someone else's request must not open this screen's menu — and it stays
+    // Someone else's request must not open this screen's menu - and it stays
     // pending for its own screen.
     expect(root.root.findByType(BottomSheet).props.visible).toBe(false);
     expect(usePulse.getState().workoutMenuRequest).toBe('w-some-other');
@@ -267,7 +267,7 @@ describe('Running Workout Screen Back Navigation & Rest UI', () => {
       beforeRemoveCallback!({ preventDefault });
     });
 
-    // Nothing live to protect — the summary route must not be blocked and no
+    // Nothing live to protect - the summary route must not be blocked and no
     // popup may open.
     expect(preventDefault).not.toHaveBeenCalled();
     expect(root.root.findByType(BottomSheet).props.visible).toBe(false);
@@ -310,7 +310,7 @@ describe('Running Workout Screen Back Navigation & Rest UI', () => {
     });
 
     // The expired timer is cleared and the flipped (non-resting) state is
-    // posted explicitly — natural expiry changes no other store state, so the
+    // posted explicitly - natural expiry changes no other store state, so the
     // dedup subscriber alone would have skipped it.
     expect(usePulse.getState().activeWorkout?.restTimer).toBeNull();
     expect(syncActiveWorkoutNotification).toHaveBeenCalled();

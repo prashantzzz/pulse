@@ -60,7 +60,7 @@ export function toUserVolume(volumeKg: number, unit: 'kg' | 'lbs' = 'kg'): numbe
  * e.g. 60 -> "60", 62.5 -> "62.5", 220.5 -> "220.5"
  */
 export function formatWeight(n: number | null | undefined, _unit?: 'kg' | 'lbs'): string {
-  if (n == null) return '—';
+  if (n == null) return '-';
   if (Number.isInteger(n * 4)) return String(n);
   const rounded = Math.round(n * 10) / 10;
   return rounded % 1 === 0 ? `${rounded}` : rounded.toFixed(1);
@@ -71,7 +71,7 @@ export function formatWeight(n: number | null | undefined, _unit?: 'kg' | 'lbs')
  * Expects value to already be in user's unit (e.g. from toUserWeight).
  */
 export function formatWeightWithUnit(n: number | null | undefined, unit: 'kg' | 'lbs' = 'kg'): string {
-  if (n == null) return '—';
+  if (n == null) return '-';
   return `${formatWeight(n, unit)} ${unit}`;
 }
 
@@ -80,7 +80,7 @@ export function formatWeightWithUnit(n: number | null | undefined, unit: 'kg' | 
  * e.g. 100 kg with unit='lbs' -> "220.5", with unit='kg' -> "100"
  */
 export function formatUserWeight(weightKg: number | null | undefined, unit: 'kg' | 'lbs' = 'kg'): string {
-  if (weightKg == null) return '—';
+  if (weightKg == null) return '-';
   return formatWeight(toUserWeight(weightKg, unit));
 }
 
@@ -89,7 +89,7 @@ export function formatUserWeight(weightKg: number | null | undefined, unit: 'kg'
  * e.g. 100 kg with unit='lbs' -> "220.5 lbs", with unit='kg' -> "100 kg"
  */
 export function formatUserWeightWithUnit(weightKg: number | null | undefined, unit: 'kg' | 'lbs' = 'kg'): string {
-  if (weightKg == null) return '—';
+  if (weightKg == null) return '-';
   return `${formatUserWeight(weightKg, unit)} ${unit}`;
 }
 

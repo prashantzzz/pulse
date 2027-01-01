@@ -165,7 +165,7 @@ interface PulseState {
   finishWorkout: () => Workout | null;
   /**
    * One-shot request to open the workout options menu for a workout id
-   * (e.g. the notification Finish button). Transient UI state — deliberately
+   * (e.g. the notification Finish button). Transient UI state - deliberately
    * NOT persisted (partialize is an allowlist). Reactive via the store so the
    * running screen opens it whether it mounts fresh, regains focus, or is
    * already open behind the notification shade.
@@ -183,7 +183,7 @@ interface PulseState {
   reorderPlans: (orderedIds: string[]) => void;
   /** Replace an existing plan (edit via the builder). Returns false if the title conflicts with another plan. */
   updatePlan: (id: string, plan: WorkoutPlan) => boolean;
-  /** Remove a plan (only the template — workout history is untouched) */
+  /** Remove a plan (only the template - workout history is untouched) */
   removePlan: (id: string) => void;
   addMeasurement: (m: BodyMeasurement) => void;
   addManualPR: (pr: Omit<ManualPR, 'id'>) => void;
@@ -331,7 +331,7 @@ export const usePulse = create<PulseState>()(
       },
 
       completeOnboarding: (profile) => {
-        // New accounts intentionally start with an empty My Plans list — the
+        // New accounts intentionally start with an empty My Plans list - the
         // user activates a template or builds a custom day from the Workouts
         // tab (Home shows the NO_PLANS "Choose a Workout Plan" starter card).
         // Plans already restored locally (e.g. pulled from the cloud before

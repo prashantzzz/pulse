@@ -210,7 +210,7 @@ export function workoutDayKeys(workouts: Workout[]): Set<string> {
 
 /**
  * Streak ending today (or yesterday, so a workout today keeps it alive).
- * One rest day between sessions is allowed — training every other day keeps
+ * One rest day between sessions is allowed - training every other day keeps
  * the streak going. It only breaks after two or more consecutive missed days.
  */
 export function currentStreak(workouts: Workout[]): number {
@@ -243,7 +243,7 @@ export function longestStreak(workouts: Workout[]): number {
       const [py, pm, pd] = prev.split('-').map(Number);
       const [cy, cm, cd] = key.split('-').map(Number);
       const gap = (new Date(cy, cm - 1, cd).getTime() - new Date(py, pm - 1, pd).getTime()) / 86400000;
-      // gap 1 = consecutive days, gap 2 = one rest day between sessions —
+      // gap 1 = consecutive days, gap 2 = one rest day between sessions -
       // both keep the run alive (same rule as the current streak).
       // Use Math.round to tolerate DST 23h/25h shifts.
       run = Math.round(gap) <= 2 ? run + 1 : 1;
@@ -304,7 +304,7 @@ export function consistencyPct(workouts: Workout[], days: number): number {
       continue;
     }
     // a rest day counts when it's the single day off between two sessions
-    // (alternate-day training) — same tolerance as the streak rule
+    // (alternate-day training) - same tolerance as the streak rule
     if (keys.has(dayKey(shiftDay(d, -1))) && keys.has(dayKey(shiftDay(d, 1)))) {
       active += 1;
     }
@@ -520,13 +520,13 @@ export function weeklyVolumes(workouts: Workout[], weeks = 8): { label: string; 
  * Strength progression for an exercise: best e1rm per week.
  *
  * Every time slot is kept in the returned series (zero value = no data) so
- * points plot at their true position on the x-axis — a rest week is "no data",
+ * points plot at their true position on the x-axis - a rest week is "no data",
  * not a strength drop, and the chart breaks the line there instead of dipping
  * to zero or compressing the timeline.
  *
  * When a strength exercise has sets logged but never any weight (e.g. cable
  * machines logged by pin/plate position, like lat pulldown or seated cable
- * row), an e1rm can't be computed — so the series falls back to the best reps
+ * row), an e1rm can't be computed - so the series falls back to the best reps
  * per period and marks every point `unit: 'reps'` so the UI can label it
  * correctly instead of showing a blank chart.
  */
@@ -536,7 +536,7 @@ export function strengthProgression(
   weeks = 12,
   unit: 'kg' | 'lbs' = 'kg',
 ): { label: string; value: number; unit?: 'kg' | 'lbs' | 'reps' }[] {
-  // A 7-day range is a single week, which would collapse to one lonely dot —
+  // A 7-day range is a single week, which would collapse to one lonely dot -
   // bucket the last 7 days individually instead so the short range maps to a
   // real daily trend.
   const daily = weeks <= 1;
@@ -616,7 +616,7 @@ export function volumePerSessionByWeek(workouts: Workout[], weeks = 8): { label:
 }
 
 // ---------------------------------------------------------------------------
-// "What changed?" — compare a workout with its previous equivalent
+// "What changed?" - compare a workout with its previous equivalent
 // ---------------------------------------------------------------------------
 
 export interface WhatChanged {
@@ -668,7 +668,7 @@ export type WorkoutCategory = 'Push' | 'Pull' | 'Legs' | 'Upper' | 'Full' | 'Oth
  * ("Leg Day" never matched "Legs", nothing ever matched "Full").
  *
  * A title that clearly names the session type wins ("Push Day" → Push,
- * "Upper Body" → Upper, "Full Body" → Full) — the user's own label is the
+ * "Upper Body" → Upper, "Full Body" → Full) - the user's own label is the
  * strongest signal of intent. Otherwise the workout is classified from its
  * actual content using the knowledge base's movement + region fields, so
  * arbitrary titles like "Chest & Triceps" still land in the right chip and
@@ -694,7 +694,7 @@ export function classifyWorkout(workout: Pick<Workout, 'title' | 'exercises'>): 
   }
   if (total === 0) return 'Other';
 
-  // strict majority (> half) on a movement or region — ties fall through so a
+  // strict majority (> half) on a movement or region - ties fall through so a
   // 50/50 push/pull session isn't mislabeled; any full-body movement then wins
   const majority = (count: number) => count * 2 > total;
   if (majority(movement.Push)) return 'Push';
@@ -739,7 +739,7 @@ export interface PlateauOptions {
  * e.g. bench 60 kg, 60, 60, 60 across four sessions = plateau.
  *
  * Only strength sets with a logged weight are considered (a cable stack with
- * no kg value has no load to stall on). A regression is not a plateau — if the
+ * no kg value has no load to stall on). A regression is not a plateau - if the
  * all-time best is clearly above the recent window, the exercise is left alone.
  */
 export function detectPlateaus(workouts: Workout[], opts: PlateauOptions = {}): Plateau[] {
@@ -855,7 +855,7 @@ export function workoutRepeatSpecs(workout: Workout): WorkoutRepeatSpec[] {
 }
 
 // ---------------------------------------------------------------------------
-// "Your next move" — intelligent multi-tier recommendation engine
+// "Your next move" - intelligent multi-tier recommendation engine
 // ---------------------------------------------------------------------------
 
 // Kinds identify visual treatments. Priority is calculated independently for each history.
@@ -1182,7 +1182,7 @@ export function generateInsights(workouts: Workout[], unit: 'kg' | 'lbs' = 'kg')
       insights.push({
         icon: 'arrow-up-circle',
         title: 'Push ahead',
-        body: 'Your pushing volume has outpaced pulling over the last 6 weeks — keep the back work coming.',
+        body: 'Your pushing volume has outpaced pulling over the last 6 weeks - keep the back work coming.',
         tone: 'up',
       });
     }
@@ -1213,7 +1213,7 @@ export function generateInsights(workouts: Workout[], unit: 'kg' | 'lbs' = 'kg')
     insights.push({
       icon: 'trending-up',
       title: 'Efficient gains',
-      body: 'Your average workout duration has stayed stable while total volume increased — great density.',
+      body: 'Your average workout duration has stayed stable while total volume increased - great density.',
       tone: 'up',
     });
   }
@@ -1249,7 +1249,7 @@ export function generateInsights(workouts: Workout[], unit: 'kg' | 'lbs' = 'kg')
 }
 
 // ---------------------------------------------------------------------------
-// Leaderboard progress score (balanced — not bodyweight)
+// Leaderboard progress score (balanced - not bodyweight)
 // ---------------------------------------------------------------------------
 
 export interface LeaderboardInput {
@@ -1267,7 +1267,7 @@ export interface LeaderboardInput {
  *   PRs this month      16 (improvement)
  *   streak               12 (consistency)
  *   consistency %        16 (consistency)
- *   volume               8  (a real but capped contribution — raw load must
+ *   volume               8  (a real but capped contribution - raw load must
  *                            never dominate the score)
  *   goal adherence       8
  *

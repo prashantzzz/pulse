@@ -39,8 +39,8 @@ export default function ProfileScreen() {
   const [cropImageUri, setCropImageUri] = useState<string | null>(null);
   const screenScrollRef = useRef<ScrollView>(null);
   const walkthroughScrollProps = useWalkthroughScroll(screenScrollRef, PROFILE_WALKTHROUGH_STEPS, {
-    topMargin: 70,
-    bottomMargin: 240,
+    topMargin: 50,
+    bottomMargin: 350,
   });
 
   const handleSaveCroppedAvatar = async (picked: PickedImageResult) => {
@@ -201,7 +201,7 @@ export default function ProfileScreen() {
               <View>
                 <T variant="micro" muted>BODY MASS INDEX (BMI)</T>
                 <Row align="center" gap={8} style={{ marginTop: 2 }}>
-                  <T variant="h2" accent>{userBmi ?? '—'}</T>
+                  <T variant="h2" accent>{userBmi ?? '-'}</T>
                   {userBmi ? (
                     <View style={[styles.bmiBadge, {
                       backgroundColor: userBmi < 18.5 ? `${colors.cyan}1A` : userBmi < 25 ? `${colors.accent}1A` : userBmi < 30 ? `${colors.gold}1A` : `${colors.red}1A`,
@@ -222,7 +222,7 @@ export default function ProfileScreen() {
                 <T variant="bodySemi" style={{ marginTop: 2 }}>
                   {latestWeight != null
                     ? formatUserWeightWithUnit(latestWeight, weightUnit)
-                    : '—'}
+                    : '-'}
                 </T>
               </View>
             </Row>
@@ -253,7 +253,7 @@ export default function ProfileScreen() {
                 <T variant="smallSemi" style={{ marginTop: 2 }}>
                   {height != null
                     ? `${height} cm (${Math.floor(height / 30.48)}'${Math.round((height % 30.48) / 2.54)}")`
-                    : '—'}
+                    : '-'}
                 </T>
               </View>
               <View style={{ alignItems: 'flex-end' }}>

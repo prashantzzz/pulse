@@ -143,7 +143,7 @@ export default function ReplayScreen() {
                     <View key={s.id} style={styles.setChip}>
                       <T variant="smallSemi" style={{ fontSize: 12 }}>
                         {ex.movement === 'Cardio' ? cardioSummary(s) : s.weightKg != null && s.weightKg > 0
-                          ? `${formatUserWeightWithUnit(s.weightKg, weightUnit)} × ${s.reps ?? '—'}`
+                          ? `${formatUserWeightWithUnit(s.weightKg, weightUnit)} × ${s.reps ?? '-'}`
                           : s.reps != null
                           ? `${s.reps} reps`
                           : s.distanceKm != null
@@ -196,7 +196,7 @@ export default function ReplayScreen() {
           })}
         </Card>
 
-        {/* one clear action — run it back with the same structure and targets */}
+        {/* one clear action - run it back with the same structure and targets */}
         <Button
           label="Repeat Workout"
           icon="refresh"

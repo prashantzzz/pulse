@@ -60,7 +60,7 @@ describe("Today's Workout hero art", () => {
 
     expect(heroThumb).toBeDefined();
     // No `exerciseId` means ExerciseThumb never overlays the video first-frame
-    // photo — it renders the muscle glyph on the theme accent gradient.
+    // photo - it renders the muscle glyph on the theme accent gradient.
     expect(heroThumb!.props.exerciseId).toBeUndefined();
     expect(heroThumb!.props.useThemeAccent).toBe(true);
 

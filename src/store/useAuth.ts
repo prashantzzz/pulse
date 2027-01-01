@@ -158,7 +158,7 @@ export const useAuth = create<AuthState>((set, get) => ({
 
         // Account switch without a SIGNED_OUT event (e.g. picking another
         // Google account while still signed in): never let the previous user's
-        // local data leak into — or overwrite — the next account's cloud data.
+        // local data leak into - or overwrite - the next account's cloud data.
         const previousUser = get().user;
         if (previousUser && previousUser.id !== user.id) {
           backupPlansForUser(previousUser.id, usePulse.getState().plans).catch(() => {});

@@ -40,7 +40,7 @@ function pressText(renderer: ReactTestRenderer, text: string) {
   act(() => node!.props.onPress());
 }
 
-describe('Body tab — "Exercises for <muscle>" opens the list route', () => {
+describe('Body tab - "Exercises for <muscle>" opens the list route', () => {
   let renderer: ReactTestRenderer | null = null;
 
   beforeEach(() => {

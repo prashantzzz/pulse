@@ -218,7 +218,7 @@ export default function GymModeScreen() {
             {restLeft}s
           </T>
           <T variant="small" dim>
-            Resting — next set in a bit
+            Resting - next set in a bit
           </T>
         </View>
       ) : null}

@@ -377,7 +377,7 @@ export function Card({
 // ---------------------------------------------------------------------------
 
 /**
- * Modern Ambient Top Light Glow — subtle, refined theme-reactive halo
+ * Modern Ambient Top Light Glow - subtle, refined theme-reactive halo
  * concentrated at the top-center of the screen. 100% pixel-synchronized across Native & Web.
  */
 export function AmbientTopGlow({ height = 240 }: { height?: number }) {

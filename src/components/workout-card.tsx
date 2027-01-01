@@ -81,7 +81,7 @@ export function PlanCard({
           else if (action === 'moveDown') onMoveDown?.();
         }}
         accessibilityState={{ expanded: open }}
-        // note: no accessibilityRole here — the Start button below is nested
+        // note: no accessibilityRole here - the Start button below is nested
         // inside this pressable, and two HTML <button> roles would be invalid
         style={({ pressed }) => [pressed && { opacity: 0.9 }]}>
         <View style={styles.planCardInner}>

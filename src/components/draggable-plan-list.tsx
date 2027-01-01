@@ -62,7 +62,7 @@ const ROW_GAP = spacing.md;
 /**
  * Consecutive auto-scroll frames without an `onScroll` confirmation before the
  * loop gives up. Protects against a platform that ignores programmatic
- * scrolling — without it the loop would keep pushing content offsets and make
+ * scrolling - without it the loop would keep pushing content offsets and make
  * the card/rows jitter.
  */
 const AUTO_SCROLL_STAGNANT_FRAMES = 4;
@@ -428,7 +428,7 @@ export function DraggablePlanList({
       if (!session || session.id !== id || session.active) return;
       setDragging(null);
       // If the press was actually handed over to the row PanResponder, its grant
-      // callback marks the session active synchronously — clear only stale ones.
+      // callback marks the session active synchronously - clear only stale ones.
       setTimeout(() => {
         const current = dragRef.current;
         if (current && current.id === id && !current.active) dragRef.current = null;
@@ -629,7 +629,7 @@ function DraggablePlanRow({
   // callbacksRef so the gesture handlers never go stale.
   const responder = useRef(
     PanResponder.create({
-      // Never claim a plain tap — the PlanCard Pressable handles those.
+      // Never claim a plain tap - the PlanCard Pressable handles those.
       onStartShouldSetPanResponder: () => false,
       onStartShouldSetPanResponderCapture: () => false,
       onMoveShouldSetPanResponder: () => false,

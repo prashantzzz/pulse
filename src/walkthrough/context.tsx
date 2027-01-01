@@ -14,6 +14,14 @@ import { useRouter } from 'expo-router';
 import { WALKTHROUGH_STEPS, isHomePathname, type WalkthroughStep } from './steps';
 import { markWalkthroughSeen, shouldShowWalkthrough } from './storage';
 
+/** Bottom tab icon to keep lit for each screen with a tab bar. */
+const NAV_TARGET_BY_SCREEN: Partial<Record<WalkthroughStep['screen'], string>> = {
+  home: 'nav-home',
+  workouts: 'nav-workouts',
+  progress: 'nav-progress',
+  profile: 'nav-profile',
+};
+
 export interface WalkthroughRect {
   x: number;
   y: number;
@@ -29,6 +37,8 @@ interface WalkthroughSnapshot {
   step: WalkthroughStep | null;
   totalSteps: number;
   targetRect: WalkthroughRect | null;
+  /** Active bottom-tab icon rectangle (kept lit while the rest of the nav dims). */
+  navRect: WalkthroughRect | null;
 }
 
 interface WalkthroughActions {
@@ -45,7 +55,7 @@ export interface WalkthroughContextValue extends WalkthroughSnapshot, Walkthroug
 interface WalkthroughStore {
   getSnapshot: () => WalkthroughSnapshot;
   subscribe: (listener: () => void) => () => void;
-  setSnapshot: (patch: Partial<Pick<WalkthroughSnapshot, 'active' | 'stepIndex' | 'targetRect'>>) => void;
+  setSnapshot: (patch: Partial<Pick<WalkthroughSnapshot, 'active' | 'stepIndex' | 'targetRect' | 'navRect'>>) => void;
 }
 
 function createWalkthroughStore(): WalkthroughStore {
@@ -55,6 +65,7 @@ function createWalkthroughStore(): WalkthroughStore {
     step: null,
     totalSteps: WALKTHROUGH_STEPS.length,
     targetRect: null,
+    navRect: null,
   };
   const listeners = new Set<() => void>();
 
@@ -70,10 +81,12 @@ function createWalkthroughStore(): WalkthroughStore {
       const nextActive = patch.active ?? snapshot.active;
       const nextIndex = patch.stepIndex ?? snapshot.stepIndex;
       const nextRect = patch.targetRect !== undefined ? patch.targetRect : snapshot.targetRect;
+      const nextNavRect = patch.navRect !== undefined ? patch.navRect : snapshot.navRect;
       if (
         nextActive === snapshot.active &&
         nextIndex === snapshot.stepIndex &&
-        nextRect === snapshot.targetRect
+        nextRect === snapshot.targetRect &&
+        nextNavRect === snapshot.navRect
       ) {
         return;
       }
@@ -83,6 +96,7 @@ function createWalkthroughStore(): WalkthroughStore {
         step: nextActive ? WALKTHROUGH_STEPS[nextIndex] ?? null : null,
         totalSteps: WALKTHROUGH_STEPS.length,
         targetRect: nextRect,
+        navRect: nextNavRect,
       };
       listeners.forEach((listener) => listener());
     },
@@ -96,6 +110,7 @@ const fallbackSnapshot: WalkthroughSnapshot = {
   step: null,
   totalSteps: WALKTHROUGH_STEPS.length,
   targetRect: null,
+  navRect: null,
 };
 const fallbackStore: WalkthroughStore = {
   getSnapshot: () => fallbackSnapshot,
@@ -146,6 +161,13 @@ export function useWalkthroughStepForScreen(screen?: WalkthroughStep['screen']):
     if (screen && s.step.screen !== screen) return null;
     return s.step;
   }, [store, screen]);
+  return useSyncExternalStore(store.subscribe, getSnapshot, getSnapshot);
+}
+
+/** True while any tour step is active (used by screens for finish cleanup). */
+export function useWalkthroughActive(): boolean {
+  const store = useContext(WalkthroughStoreContext);
+  const getSnapshot = useCallback(() => store.getSnapshot().active, [store]);
   return useSyncExternalStore(store.subscribe, getSnapshot, getSnapshot);
 }
 
@@ -204,26 +226,59 @@ export function WalkthroughProvider({
     (id?: string) => {
       if (!activeRef.current) return;
       if (Date.now() < measureHoldUntilRef.current) return;
-      const targetId = id ?? WALKTHROUGH_STEPS[stepIndexRef.current]?.targetId;
+      const step = WALKTHROUGH_STEPS[stepIndexRef.current];
+      const targetId = id ?? step?.targetId;
       if (!targetId) return;
+
       const measure = targetsRef.current.get(targetId);
-      if (!measure) return;
-      measure((rect) => {
-        if (!activeRef.current) return;
-        if (WALKTHROUGH_STEPS[stepIndexRef.current]?.targetId !== targetId) return;
-        if (!rect || rect.width <= 4 || rect.height <= 4) return;
-        const prev = store.getSnapshot().targetRect;
-        if (
-          prev &&
-          Math.abs(prev.x - rect.x) < 0.5 &&
-          Math.abs(prev.y - rect.y) < 0.5 &&
-          Math.abs(prev.width - rect.width) < 0.5 &&
-          Math.abs(prev.height - rect.height) < 0.5
-        ) {
+      if (measure) {
+        measure((rect) => {
+          if (!activeRef.current) return;
+          if (WALKTHROUGH_STEPS[stepIndexRef.current]?.targetId !== targetId) return;
+          if (!rect || rect.width <= 4 || rect.height <= 4) return;
+          const prev = store.getSnapshot().targetRect;
+          if (
+            prev &&
+            Math.abs(prev.x - rect.x) < 0.5 &&
+            Math.abs(prev.y - rect.y) < 0.5 &&
+            Math.abs(prev.width - rect.width) < 0.5 &&
+            Math.abs(prev.height - rect.height) < 0.5
+          ) {
+            return;
+          }
+          store.setSnapshot({ targetRect: rect });
+        });
+      }
+
+      // Keep the active tab's navigation icon lit alongside the target.
+      if (step) {
+        const navId = NAV_TARGET_BY_SCREEN[step.screen];
+        if (!navId) {
+          if (store.getSnapshot().navRect !== null) store.setSnapshot({ navRect: null });
           return;
         }
-        store.setSnapshot({ targetRect: rect });
-      });
+        const navMeasure = targetsRef.current.get(navId);
+        if (!navMeasure) return;
+        navMeasure((rect) => {
+          if (!activeRef.current) return;
+          const current = WALKTHROUGH_STEPS[stepIndexRef.current];
+          if (!current || current.screen !== step.screen) return;
+          const nextRect = rect && rect.width > 2 && rect.height > 2 ? rect : null;
+          const prev = store.getSnapshot().navRect;
+          if (prev === nextRect) return;
+          if (
+            prev &&
+            nextRect &&
+            Math.abs(prev.x - nextRect.x) < 0.5 &&
+            Math.abs(prev.y - nextRect.y) < 0.5 &&
+            Math.abs(prev.width - nextRect.width) < 0.5 &&
+            Math.abs(prev.height - nextRect.height) < 0.5
+          ) {
+            return;
+          }
+          store.setSnapshot({ navRect: nextRect });
+        });
+      }
     },
     [store],
   );
@@ -267,7 +322,7 @@ export function WalkthroughProvider({
     suppressedRef.current = true;
     measureHoldUntilRef.current = 0;
     clearRetries();
-    store.setSnapshot({ active: false, stepIndex: 0, targetRect: null });
+    store.setSnapshot({ active: false, stepIndex: 0, targetRect: null, navRect: null });
     markWalkthroughSeen().catch(() => {});
     if (returnHome) {
       const nav = router as typeof router & { dismissTo?: (href: never) => void };
@@ -293,7 +348,11 @@ export function WalkthroughProvider({
       const next = WALKTHROUGH_STEPS[clamped];
       const screenChanged = Boolean(previous && previous.screen !== next.screen);
       stepIndexRef.current = clamped;
-      store.setSnapshot({ stepIndex: clamped, targetRect: null });
+      store.setSnapshot({
+        stepIndex: clamped,
+        targetRect: null,
+        ...(screenChanged ? { navRect: null } : {}),
+      });
       clearRetries();
       // Let the screen transition animation play before measuring/highlighting.
       const transitionDelay = screenChanged
@@ -353,7 +412,7 @@ export function WalkthroughProvider({
         if (!show || suppressedRef.current || activeRef.current) return;
         activeRef.current = true;
         stepIndexRef.current = 0;
-        store.setSnapshot({ active: true, stepIndex: 0, targetRect: null });
+        store.setSnapshot({ active: true, stepIndex: 0, targetRect: null, navRect: null });
         scheduleMeasure(WALKTHROUGH_STEPS[0].targetId);
       })
       .catch(() => {

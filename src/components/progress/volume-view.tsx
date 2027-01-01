@@ -21,7 +21,7 @@ import { chartColor, PeriodReader, SummaryCard, TF_DAYS, TF_LABELS, TimeframeChi
 
 
 /**
- * Volume tab: total volume, the trend, muscle split and per-session density —
+ * Volume tab: total volume, the trend, muscle split and per-session density -
  * every chart follows the same date-range control as the Strength tab.
  */
 export function VolumeView({
@@ -74,7 +74,7 @@ export function VolumeView({
     <>
       <Row gap={spacing.sm}>
         <SummaryCard label={`Total · ${TF_LABELS[tf]}`} value={formatSummaryVol(userTotal)} accent={userTotal > 0} icon="layers" flex1 />
-        <SummaryCard label="vs prior period" value={change == null ? '—' : `${change > 0 ? '+' : ''}${change}%`} accent={change != null && change > 0} icon="trending-up" flex1 />
+        <SummaryCard label="vs prior period" value={change == null ? '-' : `${change > 0 ? '+' : ''}${change}%`} accent={change != null && change > 0} icon="trending-up" flex1 />
       </Row>
 
       <TimeframeChips tf={tf} onChange={onTimeframeChange} />

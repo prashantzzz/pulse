@@ -93,10 +93,10 @@ describe('units conversion and helpers', () => {
     });
 
     it('handles null and undefined gracefully with placeholder dash', () => {
-      expect(formatUserWeight(null, 'kg')).toBe('—');
-      expect(formatUserWeight(undefined, 'kg')).toBe('—');
-      expect(formatUserWeightWithUnit(null, 'kg')).toBe('—');
-      expect(formatUserWeightWithUnit(undefined, 'lbs')).toBe('—');
+      expect(formatUserWeight(null, 'kg')).toBe('-');
+      expect(formatUserWeight(undefined, 'kg')).toBe('-');
+      expect(formatUserWeightWithUnit(null, 'kg')).toBe('-');
+      expect(formatUserWeightWithUnit(undefined, 'lbs')).toBe('-');
     });
   });
 

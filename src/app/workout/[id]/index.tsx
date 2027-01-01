@@ -38,7 +38,7 @@ import { playRestOverSound } from '../../../lib/sound';
 import type { ActiveWorkout, Workout, WorkoutExercise } from '../../../types';
 
 // ---------------------------------------------------------------------------
-// Notification dedup helpers — MODULE LEVEL (persist across component remounts)
+// Notification dedup helpers - MODULE LEVEL (persist across component remounts)
 //
 // The standard pattern for workout tracker apps: notifications are driven by
 // actual store state mutations (via Zustand subscribe), never by React render
@@ -64,7 +64,7 @@ function postWorkoutNotification(w: ActiveWorkout): void {
 }
 
 /**
- * Compact PR badge for an exercise card, e.g. "45kg × 4" — the heaviest
+ * Compact PR badge for an exercise card, e.g. "45kg × 4" - the heaviest
  * completed set on record. Bodyweight movements fall back to "12 reps".
  */
 function formatPRBadge(best: ExerciseBest | null, unit: 'kg' | 'lbs'): string | null {
@@ -292,7 +292,7 @@ function RestPopupModal({
   return (
     <Modal visible={visible} transparent animationType="none" onRequestClose={onSkip}>
       <View style={styles.restModalOverlay}>
-        {/* Dimmed Backdrop — intentionally non-interactive so accidental taps don't skip rest */}
+        {/* Dimmed Backdrop - intentionally non-interactive so accidental taps don't skip rest */}
         <View
           style={[
             StyleSheet.absoluteFill,
@@ -501,7 +501,7 @@ export default function ActiveWorkoutScreen() {
   const consumeMenuRequest = usePulse((s) => s.consumeWorkoutMenu);
   // Consume-once: opening clears the request, so this can never loop. A plain
   // effect (not focus-only) is required because the screen may already be open
-  // behind the shade when the request arrives — no focus change fires then.
+  // behind the shade when the request arrives - no focus change fires then.
   useEffect(() => {
     if (menuRequest && workout && menuRequest === workout.id) {
       consumeMenuRequest();
@@ -549,30 +549,30 @@ export default function ActiveWorkoutScreen() {
       const curr = usePulse.getState().activeWorkout;
       if (curr && !curr.paused) {
         // Natural expiry mutates nothing else, so the store subscriber below
-        // would skip (same dedup key) — post the flipped state explicitly.
+        // would skip (same dedup key) - post the flipped state explicitly.
         _lastNotifKey = buildNotifKey(curr);
         postWorkoutNotification(curr);
       }
       // Don't tell the user to get ready for a next set if there are none left
       if (doneSets < totalSets) {
-        toast('Rest complete — ready for next set!');
+        toast('Rest complete - ready for next set!');
       }
     }
     prevSecondsLeftRef.current = secondsLeft;
   }, [secondsLeft, storeRestTimer, clearRestTimer, doneSets, totalSets]);
 
   // ---------------------------------------------------------------------------
-  // Notification sync — Zustand subscribe + module-level dedup
+  // Notification sync - Zustand subscribe + module-level dedup
   //
   // We subscribe to the store rather than using a useEffect with deps.
   // This fires ONLY on actual state mutations (set completed, pause, rest start)
-  // — never on React renders, component remounts, or app foreground events.
+  // - never on React renders, component remounts, or app foreground events.
   // The module-level _lastNotifKey prevents re-posting when nothing changed
   // (e.g. router.replace remounting this screen from the log screen, or the
   // user switching between apps without completing a set).
   // ---------------------------------------------------------------------------
   useEffect(() => {
-    // Subscribe to Zustand store — fires on state mutations only, not renders
+    // Subscribe to Zustand store - fires on state mutations only, not renders
     const unsub = usePulse.subscribe((state, prevState) => {
       const curr = state.activeWorkout;
       if (!curr || curr.id !== id) return;
@@ -587,7 +587,7 @@ export default function ActiveWorkoutScreen() {
     });
 
     // AppState: ensure notification is in the shade when user minimizes.
-    // Only fires on 'background' — never on 'active' (app foreground) which
+    // Only fires on 'background' - never on 'active' (app foreground) which
     // previously caused a redundant pop on every app open.
     const appStateSub = AppState.addEventListener('change', (state) => {
       const curr = usePulse.getState().activeWorkout;
@@ -638,7 +638,7 @@ export default function ActiveWorkoutScreen() {
     setExpanded(exerciseId);
   };
 
-  // historical values per exercise+set — same lookup as the set logger, so the
+  // historical values per exercise+set - same lookup as the set logger, so the
   // "LAST TIME" previews never disagree with what the logger pre-fills.
   // Fills every set evenly across the exercise with fallback to remembered/plan defaults.
   const prevValues = new Map<string, { weightKg: number | null; reps: number | null; cardioLabel?: string }>();
@@ -902,7 +902,7 @@ export default function ActiveWorkoutScreen() {
         })}
       </ScrollView>
 
-      {/* Animated Rest Popup Modal — Blocks touches to underlying sets with blurred backdrop */}
+      {/* Animated Rest Popup Modal - Blocks touches to underlying sets with blurred backdrop */}
       <RestPopupModal
         visible={!!storeRestTimer && secondsLeft > 0}
         timer={storeRestTimer ? { ...storeRestTimer, secondsLeft } : null}
@@ -921,7 +921,7 @@ export default function ActiveWorkoutScreen() {
         onSkip={() => {
           hapticsMedium();
           clearRestTimer();
-          toast('Rest skipped — ready for next set!');
+          toast('Rest skipped - ready for next set!');
         }}
       />
 
@@ -949,7 +949,7 @@ export default function ActiveWorkoutScreen() {
       </View>
       </MotionReveal>
 
-      {/* back / menu sheet — pausing, saving, or discarding is always explicit */}
+      {/* back / menu sheet - pausing, saving, or discarding is always explicit */}
       <BottomSheet visible={menuOpen} onClose={() => setMenuOpen(false)} title={workout.paused ? 'Workout paused' : 'Workout options'}>
         <View style={{ gap: spacing.sm }}>
           <Button
@@ -1070,7 +1070,7 @@ const styles = StyleSheet.create({
     right: 0,
     bottom: 0,
     borderRadius: 12,
-    // Light scrim only — the frosted photo beneath does the visual work.
+    // Light scrim only - the frosted photo beneath does the visual work.
     // Keeps the count legible over bright frames.
     backgroundColor: 'rgba(10, 11, 13, 0.28)',
     alignItems: 'center',

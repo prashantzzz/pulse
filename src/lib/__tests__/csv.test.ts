@@ -5,7 +5,7 @@ import { resolveExercise } from '../csv';
 // same stable canonical id, never on a display-name guess or a custom entry.
 // ---------------------------------------------------------------------------
 
-describe('resolveExercise — canonical identity', () => {
+describe('resolveExercise - canonical identity', () => {
   it('resolves the canonical name to its own id', () => {
     expect(resolveExercise('Bench Press').id).toBe('bench-press');
     expect(resolveExercise('Squat').id).toBe('squat');

@@ -105,7 +105,7 @@ export const SCIENTIFIC_PRINCIPLES = [
 
 export const PROGRAM_TEMPLATES: ProgramTemplate[] = [
   // -------------------------------------------------------------------------
-  // 1. BEGINNER — 3 DAYS (Full Body A/B/C) — Strongly Recommended
+  // 1. BEGINNER - 3 DAYS (Full Body A/B/C) - Strongly Recommended
   // -------------------------------------------------------------------------
   {
     id: 'beginner-3day',
@@ -165,7 +165,7 @@ export const PROGRAM_TEMPLATES: ProgramTemplate[] = [
   },
 
   // -------------------------------------------------------------------------
-  // 2. BEGINNER — 4 DAYS (Upper / Lower)
+  // 2. BEGINNER - 4 DAYS (Upper / Lower)
   // -------------------------------------------------------------------------
   {
     id: 'beginner-4day',
@@ -237,7 +237,7 @@ export const PROGRAM_TEMPLATES: ProgramTemplate[] = [
   },
 
   // -------------------------------------------------------------------------
-  // 3. BEGINNER — 5 DAYS (Upper / Lower + Full Body)
+  // 3. BEGINNER - 5 DAYS (Upper / Lower + Full Body)
   // -------------------------------------------------------------------------
   {
     id: 'beginner-5day',
@@ -323,7 +323,7 @@ export const PROGRAM_TEMPLATES: ProgramTemplate[] = [
   },
 
   // -------------------------------------------------------------------------
-  // 4. INTERMEDIATE — 3 DAYS (Full Body A/B/C)
+  // 4. INTERMEDIATE - 3 DAYS (Full Body A/B/C)
   // -------------------------------------------------------------------------
   {
     id: 'intermediate-3day',
@@ -381,7 +381,7 @@ export const PROGRAM_TEMPLATES: ProgramTemplate[] = [
   },
 
   // -------------------------------------------------------------------------
-  // 5. INTERMEDIATE — 4 DAYS (Upper / Lower) — Recommended Default
+  // 5. INTERMEDIATE - 4 DAYS (Upper / Lower) - Recommended Default
   // -------------------------------------------------------------------------
   {
     id: 'intermediate-4day',
@@ -455,7 +455,7 @@ export const PROGRAM_TEMPLATES: ProgramTemplate[] = [
   },
 
   // -------------------------------------------------------------------------
-  // 6. INTERMEDIATE — 5 DAYS (Push / Pull / Legs + Upper / Lower)
+  // 6. INTERMEDIATE - 5 DAYS (Push / Pull / Legs + Upper / Lower)
   // -------------------------------------------------------------------------
   {
     id: 'intermediate-5day',
@@ -541,7 +541,7 @@ export const PROGRAM_TEMPLATES: ProgramTemplate[] = [
   },
 
   // -------------------------------------------------------------------------
-  // 7. ADVANCED — 3 DAYS (Full Body)
+  // 7. ADVANCED - 3 DAYS (Full Body)
   // -------------------------------------------------------------------------
   {
     id: 'advanced-3day',
@@ -599,7 +599,7 @@ export const PROGRAM_TEMPLATES: ProgramTemplate[] = [
   },
 
   // -------------------------------------------------------------------------
-  // 8. ADVANCED — 4 DAYS (Upper / Lower)
+  // 8. ADVANCED - 4 DAYS (Upper / Lower)
   // -------------------------------------------------------------------------
   {
     id: 'advanced-4day',
@@ -671,7 +671,7 @@ export const PROGRAM_TEMPLATES: ProgramTemplate[] = [
   },
 
   // -------------------------------------------------------------------------
-  // 9. ADVANCED — 5 DAYS (PPL + Upper / Lower) — Recommended for Advanced
+  // 9. ADVANCED - 5 DAYS (PPL + Upper / Lower) - Recommended for Advanced
   // -------------------------------------------------------------------------
   {
     id: 'advanced-5day',

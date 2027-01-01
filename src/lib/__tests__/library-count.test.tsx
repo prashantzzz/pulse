@@ -28,7 +28,7 @@ import LibraryScreen from '../../app/library';
 import { ScreenHeader } from '../../components/ui';
 import { EXERCISES } from '../../data/exercises';
 
-describe('Exercise Library — the catalog total is never revealed (negative cases)', () => {
+describe('Exercise Library - the catalog total is never revealed (negative cases)', () => {
   let renderer: ReactTestRenderer | null = null;
 
   afterEach(() => {

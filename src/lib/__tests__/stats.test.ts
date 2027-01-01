@@ -445,7 +445,7 @@ describe('previousSet', () => {
       reps: 5,
       date: '2026-08-15T18:00:00.000Z',
     });
-    // Set 2, Set 3, Set 4 all fall back to Set 1 from that session — keeping all sets populated and even!
+    // Set 2, Set 3, Set 4 all fall back to Set 1 from that session - keeping all sets populated and even!
     expect(previousSet([singleSetWorkout], 'squat', 2)).toEqual({
       weightKg: 90,
       reps: 5,
@@ -550,7 +550,7 @@ describe('previousSet', () => {
 // Streaks
 // ---------------------------------------------------------------------------
 
-// Local calendar-day helpers — immune to timezone and DST shifts that would
+// Local calendar-day helpers - immune to timezone and DST shifts that would
 // otherwise make "n days ago" land on the wrong calendar day.
 const todayLocal = new Date();
 const daysAgo = (n: number) => new Date(todayLocal.getFullYear(), todayLocal.getMonth(), todayLocal.getDate() - n, 9).toISOString();
@@ -594,7 +594,7 @@ describe('longestStreak', () => {
   });
 
   it('counts streaks that cross a month boundary', () => {
-    // Sep 30 + Oct 1 must be adjacent — non-padded keys would sort wrongly.
+    // Sep 30 + Oct 1 must be adjacent - non-padded keys would sort wrongly.
     const sep30 = makeWorkout({ startTime: new Date(2026, 8, 30, 9).toISOString(), endTime: new Date(2026, 8, 30, 10).toISOString() });
     const oct1 = makeWorkout({ startTime: new Date(2026, 9, 1, 9).toISOString(), endTime: new Date(2026, 9, 1, 10).toISOString() });
     expect(longestStreak([sep30, oct1])).toBe(2);
@@ -707,7 +707,7 @@ describe('detectPlateaus', () => {
     expect(detectPlateaus(workouts)).toHaveLength(0);
   });
 
-  it('skips regressions — the all-time best is clearly above the recent window', () => {
+  it('skips regressions - the all-time best is clearly above the recent window', () => {
     const workouts = [
       benchWorkout(100, 5, 1, recent(30)), // old all-time best
       benchWorkout(60, 5, 1, recent(5)),
@@ -831,7 +831,7 @@ describe('classifyWorkout', () => {
   });
 
   it('returns Other for workouts with no recognizable exercises', () => {
-    // default makeWorkout title is 'Push Day' — use a hint-free title so only
+    // default makeWorkout title is 'Push Day' - use a hint-free title so only
     // the content matters
     expect(classifyWorkout(makeWorkout({ title: 'My Workout', exercises: [] }))).toBe('Other');
     expect(classifyWorkout(makeWorkout({ title: 'My Workout', exercises: [makeWorkoutExercise('not-an-exercise', [makeSet()])] }))).toBe('Other');
@@ -844,7 +844,7 @@ describe('nextMove', () => {
       makeWorkout({ title: 'Push Day', startTime: daysAgo(10), endTime: daysAgo(10), exercises: [makeWorkoutExercise('bench-press', [makeSet({ completed: true })])] }),
       makeWorkout({ title: 'Leg Day', startTime: daysAgo(2), endTime: daysAgo(2), exercises: [makeWorkoutExercise('squat', [makeSet({ completed: true })])] }),
     ];
-    // The carousel may show primed/overload first — find the untrained card anywhere in the list
+    // The carousel may show primed/overload first - find the untrained card anywhere in the list
     const moves = nextMoves(workouts, PLANS);
     const move = moves.find((m) => m.kind === 'untrained');
     expect(move).toBeDefined();
@@ -858,7 +858,7 @@ describe('nextMove', () => {
       makeWorkout({ title: 'Leg Day', startTime: daysAgo(2), endTime: daysAgo(2), exercises: [makeWorkoutExercise('squat', [makeSet({ completed: true })])] }),
     ];
     const moves = nextMoves(workouts, PLANS, 'plan-push');
-    // plan-push (Push Day) is the hero — no card should start it
+    // plan-push (Push Day) is the hero - no card should start it
     expect(moves.filter((m) => m.action.type === 'start-plan' && (m.action as any).planId === 'plan-push')).toHaveLength(0);
   });
 
@@ -867,7 +867,7 @@ describe('nextMove', () => {
       benchWorkout(90, 5, 3, daysAgo(3)), // recent best e1rm = 105
       benchWorkout(100, 5, 3, daysAgo(80)), // all-time best e1rm = 116.7 (outside radar window)
     ];
-    // The carousel may show primed/overload first — find pr-close anywhere in the list
+    // The carousel may show primed/overload first - find pr-close anywhere in the list
     const moves = nextMoves(workouts, PLANS);
     const move = moves.find((m) => m.kind === 'pr-close');
     expect(move).toBeDefined();
@@ -884,7 +884,7 @@ describe('nextMove', () => {
       benchWorkout(60, 5, 1, daysAgo(4)),
       benchWorkout(60, 5, 1, daysAgo(5)),
     ];
-    // The carousel may show primed/overload first — find plateau anywhere in the list
+    // The carousel may show primed/overload first - find plateau anywhere in the list
     const moves = nextMoves(workouts, PLANS);
     const move = moves.find((m) => m.kind === 'plateau');
     expect(move).toBeDefined();
@@ -892,7 +892,7 @@ describe('nextMove', () => {
   });
 
 
-  it('always returns at least one card — never empty — even for active consistent trainers', () => {
+  it('always returns at least one card - never empty - even for active consistent trainers', () => {
     // Both muscles trained recently (within 4 days), bench steadily improving (no plateau),
     // bench is far below all-time PR (no pr-close). Old engine returned null; new engine
     // finds something meaningful (overload, primed, or volume-balance).
@@ -904,7 +904,7 @@ describe('nextMove', () => {
       benchWorkout(70, 5, 1, daysAgo(3)),
     ];
     const move = nextMove(workouts, PLANS);
-    // Section should never be empty — engine must return something meaningful
+    // Section should never be empty - engine must return something meaningful
     expect(move).not.toBeNull();
     // It must be one of the intelligent card kinds (not a broken undefined)
     expect(['recovery', 'starter', 'primed', 'overload', 'untrained', 'pr-close', 'plateau', 'volume-balance']).toContain(move?.kind);

@@ -9,6 +9,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { colors, gradients, useAccent } from '../../theme';
 import { hapticsLight } from '../../lib/haptics';
+import { WalkthroughTarget } from '../../walkthrough/target';
 
 // Tab switches pan left/right: each scene translates by its progress relative
 // to the active tab (-1 left … +1 right), so the incoming screen slides in from
@@ -54,7 +55,7 @@ function PulseTabBar({
       const sub = BackHandler.addEventListener('hardwareBackPress', () => {
         // Only intercept if we are actively viewing a top-level tab screen.
         // If a stack screen (settings, workout, gym-mode, history, etc.) is open,
-        // do not intercept — allow that screen or stack navigator to handle back.
+        // do not intercept - allow that screen or stack navigator to handle back.
         const isTabScreen = segments[0] === '(tabs)' && segments.length <= 2;
         if (!isTabScreen) {
           return false;
@@ -120,9 +121,11 @@ function PulseTabBar({
                 router.navigate(`/(tabs)/${tab.name}` as never);
               }
             }}>
-            <View style={[styles.iconWrap, focused && { backgroundColor: colors.accent }]}>
-              <Ionicons name={focused ? tab.iconActive : tab.icon} size={22} color={focused ? colors.bg : colors.textDim} />
-            </View>
+            <WalkthroughTarget id={`nav-${tab.name}`}>
+              <View style={[styles.iconWrap, focused && { backgroundColor: colors.accent }]}>
+                <Ionicons name={focused ? tab.iconActive : tab.icon} size={22} color={focused ? colors.bg : colors.textDim} />
+              </View>
+            </WalkthroughTarget>
             <T variant="micro" style={[styles.tabLabel, focused && styles.tabLabelActive]}>
               {tab.label}
             </T>

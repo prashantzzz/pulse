@@ -45,7 +45,7 @@ import { Segmented } from '../../components/ui';
 import { consumeProgressTab, requestProgressTab } from '../../lib/nav-intent';
 import { usePulse } from '../../store/useStore';
 
-describe('Progress tab — opening a requested segment', () => {
+describe('Progress tab - opening a requested segment', () => {
   beforeEach(() => {
     mockFocusCallbacks.length = 0;
     // Clear any intent left over from other tests.

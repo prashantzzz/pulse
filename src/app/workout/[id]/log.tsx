@@ -201,7 +201,7 @@ export default function LogSetScreen() {
     }
   };
 
-  // Save kg/reps/rpe/notes without marking the set as completed — useful for
+  // Save kg/reps/rpe/notes without marking the set as completed - useful for
   // pre-setting weight before starting the set or adjusting values mid-session.
   const saveOnly = () => {
     if (cardio) {
@@ -262,7 +262,7 @@ export default function LogSetScreen() {
             </Card>
           </Pressable>
 
-          {/* last time — compact, same canonical exercise */}
+          {/* last time - compact, same canonical exercise */}
           {!cardio && prev ? (
             <Card style={{ marginTop: spacing.md, padding: spacing.md }}>
               <Row gap={10} align="flex-start">
@@ -363,7 +363,7 @@ export default function LogSetScreen() {
               </Pressable>
             )}
 
-            {/* warm-up suggestion — only on the first working set of a strength lift */}
+            {/* warm-up suggestion - only on the first working set of a strength lift */}
             {setType === 'working' && we.sets.find((s) => s.setType !== 'warmup')?.id === current.id && ex.movement !== 'Cardio' ? (() => {
               const wu = warmupSets(weight, weightUnit);
               if (wu.length === 0) return null;
@@ -403,7 +403,7 @@ export default function LogSetScreen() {
             </Row>
             {rpe != null ? (
               <T variant="micro" muted style={{ marginTop: 8 }}>
-                {rpe <= 6 ? 'Easy — could add weight' : rpe <= 8 ? 'Solid working effort' : 'Grinder — near failure'}
+                {rpe <= 6 ? 'Easy - could add weight' : rpe <= 8 ? 'Solid working effort' : 'Grinder - near failure'}
               </T>
             ) : null}
           </Card>
@@ -441,7 +441,7 @@ export default function LogSetScreen() {
         </View>
       </Screen>
 
-      {/* plate calculator — compact utility inside the logging flow */}
+      {/* plate calculator - compact utility inside the logging flow */}
       <BottomSheet visible={platesOpen} onClose={() => setPlatesOpen(false)} title="Plate Calculator">
         <View style={{ gap: spacing.lg }}>
           <View>
@@ -490,7 +490,7 @@ function PlateResultView({ targetWeight, barWeight, unit }: { targetWeight: numb
       </Row>
       {r.barOnly ? (
         <T variant="small" dim>
-          Bar only — no plates needed.
+          Bar only - no plates needed.
         </T>
       ) : r.plates.length === 0 ? null : (
         <Row gap={6} wrap>

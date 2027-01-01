@@ -64,7 +64,7 @@ describe('Rest chime player lifecycle (must never own the media session)', () =>
 
   it('releases the previous chime synchronously before starting a new one', async () => {
     await playRestOverSound(2001);
-    // Release timer has not fired yet — the old player is still lingering.
+    // Release timer has not fired yet - the old player is still lingering.
     jest.advanceTimersByTime(1000);
     expect(players[0].remove!).not.toHaveBeenCalled();
 

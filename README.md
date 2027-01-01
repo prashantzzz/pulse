@@ -8,15 +8,15 @@ NextRep is a **coach in your pocket** with an exercise knowledge base, supported
 
 ## Key Features
 
-- **Exercise Library & Guides** — Searchable by muscle, equipment, and difficulty, with form steps, media, and target-muscle heatmaps.
-- **Templates & Smart Recommendations** — Curated goal-based templates, a smart today-workout hero, and contextual "Your Next Move" cards (weight targets follow the app's `kg`/`lbs` setting).
-- **Unified Workout Builder** — Browse the library through filter chips with cropped muscle heatmaps, add/swap/edit exercises, reorder added exercises with press-and-hold drag, block duplicates within a plan, and keep the library anchored while adding. Adds stay in sync with your plans and cloud storage.
-- **Drag & Drop Routine Ordering** — Press and hold a plan in **My Plans** to reorder it; the order persists locally and to `workout_plans.sort_order`, with accessible Move up/down actions.
-- **Active Workout** — Set logging (weight, reps, RPE, notes), rest timers, plate calculator, pause/resume, completion guards, and live native notifications updated in place.
-- **Progress Analytics** — Muscle heatmap, estimated 1RM trends, volume by muscle, consistency streaks, body measurements, and PR detection.
-- **Cloud Sync & Auth** — Email/password and Google OAuth, cloud-backed profile and settings (including weight unit), offline mutation queue, and account isolation on sign-out.
-- **Motion** — Subtle first-visit entrance feedback per screen; revisits stay static, and a cold restart resets the experience.
-- **Extras** — CSV import/export, dynamic accent themes, and in-app update prompts on Play Store builds.
+- **Exercise Library & Guides** - Searchable by muscle, equipment, and difficulty, with form steps, media, and target-muscle heatmaps.
+- **Templates & Smart Recommendations** - Curated goal-based templates, a smart today-workout hero, and contextual "Your Next Move" cards (weight targets follow the app's `kg`/`lbs` setting).
+- **Unified Workout Builder** - Browse the library through filter chips with cropped muscle heatmaps, add/swap/edit exercises, reorder added exercises with press-and-hold drag, block duplicates within a plan, and keep the library anchored while adding. Adds stay in sync with your plans and cloud storage.
+- **Drag & Drop Routine Ordering** - Press and hold a plan in **My Plans** to reorder it; the order persists locally and to `workout_plans.sort_order`, with accessible Move up/down actions.
+- **Active Workout** - Set logging (weight, reps, RPE, notes), rest timers, plate calculator, pause/resume, completion guards, and live native notifications updated in place.
+- **Progress Analytics** - Muscle heatmap, estimated 1RM trends, volume by muscle, consistency streaks, body measurements, and PR detection.
+- **Cloud Sync & Auth** - Email/password and Google OAuth, cloud-backed profile and settings (including weight unit), offline mutation queue, and account isolation on sign-out.
+- **Motion** - Subtle first-visit entrance feedback per screen; revisits stay static, and a cold restart resets the experience.
+- **Extras** - CSV import/export, dynamic accent themes, and in-app update prompts on Play Store builds.
 
 ---
 
@@ -74,14 +74,14 @@ npm test           # jest test suite
 
 ## Supabase Configuration
 
-1. **Auth → Providers → Email** — enable Email (and Confirm email for production); minimum password length 8.
-2. **Auth → URL Configuration** — set Site URL and add every redirect URL the app uses:
+1. **Auth → Providers → Email** - enable Email (and Confirm email for production); minimum password length 8.
+2. **Auth → URL Configuration** - set Site URL and add every redirect URL the app uses:
    - `nextrep://auth/callback`
    - `nextrep://auth/reset-password`
    - `https://<your-web-domain>/auth/callback`
    - `https://<your-web-domain>/auth/reset-password`
    - `http://localhost:8081/auth/callback` and `http://localhost:8081/auth/reset-password`
-3. **Google OAuth** — create Web + Android (+ iOS if needed) OAuth clients in Google Cloud. Web authorized redirect URI: `https://<project-ref>.supabase.co/auth/v1/callback`. Android package: `com.nextrep.fitnesstracker`; register the SHA-1 used by Play App Signing as well as local/debug and EAS preview builds.
+3. **Google OAuth** - create Web + Android (+ iOS if needed) OAuth clients in Google Cloud. Web authorized redirect URI: `https://<project-ref>.supabase.co/auth/v1/callback`. Android package: `com.nextrep.fitnesstracker`; register the SHA-1 used by Play App Signing as well as local/debug and EAS preview builds.
 
 Email confirmation and password reset links redirect back into the app via the `nextrep://` scheme; if a redirect URL is missing in Supabase, links fall back to the Site URL.
 

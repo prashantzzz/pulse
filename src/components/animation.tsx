@@ -9,8 +9,8 @@ import type { Exercise } from '../types';
 
 /**
  * Looping HD exercise video (Vital Animations, original footage). The clips are
- * shot on a light studio background, so they play on a matching light card —
- * no chroma-keying, no blend modes — and the whole frame is visible.
+ * shot on a light studio background, so they play on a matching light card -
+ * no chroma-keying, no blend modes - and the whole frame is visible.
  */
 function ExerciseVideo({ source, assetAspectRatio }: { source: number; assetAspectRatio?: number }) {
   const [aspectRatio, setAspectRatio] = useState<number>(() => {
@@ -54,7 +54,7 @@ function ExerciseVideo({ source, assetAspectRatio }: { source: number; assetAspe
 
   // Start playback as soon as the source is ready. Calling play() before the
   // <video> element is attached (or before media has loaded) is a silent no-op
-  // that leaves the card blank — so we retry whenever the player reports
+  // that leaves the card blank - so we retry whenever the player reports
   // readyToPlay, and also fire play() from the mount effect as a fallback.
   useEffect(() => {
     const sub = player.addListener('statusChange', ({ status }) => {
@@ -164,7 +164,7 @@ function WebExerciseVideo({ player }: { player: ReturnType<typeof useVideoPlayer
 
   return (
     <View ref={hostRef} style={styles.video}>
-      {/* playback driver only — hidden behind the canvas */}
+      {/* playback driver only - hidden behind the canvas */}
       <VideoView player={player} style={styles.webVideoOffscreen} contentFit="contain" nativeControls={false} />
     </View>
   );
@@ -200,7 +200,7 @@ export function ExerciseAnimation({
     <View style={[styles.wrap, { height }]}>
       {asset?.type === 'video' ? (
         <>
-          {/* light studio background matches the footage — the full frame shows */}
+          {/* light studio background matches the footage - the full frame shows */}
           <View style={[StyleSheet.absoluteFill, styles.videoCardBg]} />
           <ExerciseVideo source={asset.source} assetAspectRatio={asset.aspectRatio} />
         </>

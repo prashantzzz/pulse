@@ -15,7 +15,7 @@ const makePlan = (id: string, title: string): WorkoutPlan => ({
   exercises: [],
 });
 
-describe('deduplicatePlans — negative & edge cases', () => {
+describe('deduplicatePlans - negative & edge cases', () => {
   it('handles empty / null / undefined input', () => {
     expect(deduplicatePlans([])).toEqual([]);
     expect(deduplicatePlans(null as unknown as WorkoutPlan[])).toEqual([]);
@@ -58,7 +58,7 @@ describe('deduplicatePlans — negative & edge cases', () => {
   });
 });
 
-describe('hasDuplicatePlanTitle — negative & edge cases', () => {
+describe('hasDuplicatePlanTitle - negative & edge cases', () => {
   const plans = [makePlan('1', 'Push Day'), makePlan('2', 'Lower B')];
 
   it('detects case-insensitive and trimmed collisions', () => {

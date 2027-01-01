@@ -226,7 +226,7 @@ export default function LeaderboardScreen() {
           <View style={{ flex: 1 }}>
             <T variant="bodySemi">Challenge a friend</T>
             <T variant="small" dim style={{ fontSize: 12 }}>
-              Most workouts, biggest lift, longest streak — you pick.
+              Most workouts, biggest lift, longest streak - you pick.
             </T>
           </View>
           <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />

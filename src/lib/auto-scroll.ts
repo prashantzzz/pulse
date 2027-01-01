@@ -12,7 +12,7 @@ export type AutoScrollDirection = -1 | 0 | 1;
 
 export interface AutoScrollZone {
   direction: AutoScrollDirection;
-  /** 0..1 — how deep the pointer is inside the edge zone */
+  /** 0..1 - how deep the pointer is inside the edge zone */
   intensity: number;
 }
 

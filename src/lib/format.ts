@@ -1,7 +1,7 @@
 export * from './units';
 
 export function formatKg(n: number | null | undefined): string {
-  if (n == null) return '—';
+  if (n == null) return '-';
   return `${n % 1 === 0 ? n : n.toFixed(1)} kg`;
 }
 

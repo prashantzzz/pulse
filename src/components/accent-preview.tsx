@@ -6,7 +6,7 @@ import { T } from './Text';
 
 /**
  * Small mockup of the app's core UI elements, rendered in a chosen accent
- * palette — used on the onboarding color step and in Settings so users can
+ * palette - used on the onboarding color step and in Settings so users can
  * preview a theme before committing.
  */
 export function AccentPreview({ palette }: { palette: AccentPalette }) {

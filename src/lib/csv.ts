@@ -1,5 +1,5 @@
 /**
- * CSV sync — export & import workout logs in the standard tracker format.
+ * CSV sync - export & import workout logs in the standard tracker format.
  *
  * Column layout (matches the reference `workout_data_sample.csv` exactly):
  *   title,start_time,end_time,description,exercise_title,superset_id,
@@ -253,7 +253,7 @@ export function resolveExercise(title: string): Exercise {
   const matched = matchCanonicalExercise(base, equipment);
   if (matched) return matched;
 
-  // Unknown exercise — register a lightweight custom entry so all screens work.
+  // Unknown exercise - register a lightweight custom entry so all screens work.
   const { muscleGroup, movement, animation, type, region, equipment: eq } = inferFromName(clean);
   customCounter += 1;
   const id = `custom-${normalizeName(clean).slice(0, 24) || 'exercise'}-${customCounter}`;
@@ -270,7 +270,7 @@ export function resolveExercise(title: string): Exercise {
     location: 'Both',
     beginnerFriendly: true,
     animation,
-    about: `${clean} imported from your workout log. Coaching content for this movement is generated automatically — pick the closest knowledge-base exercise to see full form guidance.`,
+    about: `${clean} imported from your workout log. Coaching content for this movement is generated automatically - pick the closest knowledge-base exercise to see full form guidance.`,
     steps: [
       { title: 'Setup', detail: 'Get into a stable starting position with your core braced.' },
       { title: 'Movement', detail: 'Perform the rep through a full, controlled range of motion.' },
@@ -378,7 +378,7 @@ function genId(prefix: string): string {
 }
 
 // ---------------------------------------------------------------------------
-// Security constants — limits to prevent DoS and injection
+// Security constants - limits to prevent DoS and injection
 // ---------------------------------------------------------------------------
 
 /** Maximum CSV file size accepted (5 MB) */

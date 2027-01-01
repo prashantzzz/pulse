@@ -1,5 +1,5 @@
 /**
- * GENERATED FILE — do not edit by hand.
+ * GENERATED FILE - do not edit by hand.
  * Run `node scripts/generate-exercise-thumbs.mjs` to regenerate.
  *
  * First-frame thumbnails (assets/thumbs) for exercises that have a video.

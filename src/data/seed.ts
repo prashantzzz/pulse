@@ -33,7 +33,7 @@ export const SEED_PLANS: WorkoutPlan[] = templateToPlans(
 );
 
 // Body-weight history: a slow, steady bulk from 61.5 kg ~5 months ago up to
-// 66 kg today (the user's real numbers) — monthly check-ins.
+// 66 kg today (the user's real numbers) - monthly check-ins.
 export const SEED_MEASUREMENTS: BodyMeasurement[] = (() => {
   const out: BodyMeasurement[] = [];
   for (let i = 5; i >= 0; i -= 1) {

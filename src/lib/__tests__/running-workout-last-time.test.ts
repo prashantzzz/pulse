@@ -1,5 +1,5 @@
 /**
- * Running Workout — Last Time Column & Exercise Data Tests
+ * Running Workout - Last Time Column & Exercise Data Tests
  *
  * Verifies:
  * 1. "Last time" column is filled up for all sets for the whole exercise (no sets left blank).
@@ -16,7 +16,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 
 jest.mock('@react-native-async-storage/async-storage', () => mockAsyncStorage);
 
-describe('Running Workout — Last Time Column & Exercise Data', () => {
+describe('Running Workout - Last Time Column & Exercise Data', () => {
   beforeEach(async () => {
     jest.clearAllMocks();
     await AsyncStorage.clear();
@@ -580,7 +580,7 @@ describe('Running Workout — Last Time Column & Exercise Data', () => {
         ? `${prev.weightKg} kg × ${prev.reps}`
         : prev?.reps != null
           ? `${prev.reps} reps`
-          : '—';
+          : '-';
     };
 
     // Weighted exercise with positive weight
@@ -592,7 +592,7 @@ describe('Running Workout — Last Time Column & Exercise Data', () => {
     expect(formatPrev({ weightKg: 0, reps: 8 }, true)).toBe('8 reps');
 
     // Unset / empty
-    expect(formatPrev(undefined, false)).toBe('—');
-    expect(formatPrev(undefined, true)).toBe('—');
+    expect(formatPrev(undefined, false)).toBe('-');
+    expect(formatPrev(undefined, true)).toBe('-');
   });
 });

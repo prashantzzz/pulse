@@ -229,7 +229,7 @@ export function BodyView({
                 {weightUnit} load · {shownWeekly.toFixed(1)} avg sets/wk
               </T>
               <T variant="micro" accent style={{ marginTop: 4 }}>
-                Tutorial preview — tap another muscle or Next to continue
+                Tutorial preview - tap another muscle or Next to continue
               </T>
             </View>
           ) : null}
@@ -293,7 +293,7 @@ export function BodyView({
           <View style={styles.recencyRow}>
             <Ionicons name="time-outline" size={13} color={colors.textDim} />
             <T variant="micro" dim style={{ fontSize: 11 }}>
-              {showDemoHeatmap ? 'Tutorial preview — clears when the tour ends' : recencyText}
+              {showDemoHeatmap ? 'Tutorial preview - clears when the tour ends' : recencyText}
             </T>
           </View>
 
@@ -327,7 +327,7 @@ export function BodyView({
                   ? formatUserWeightWithUnit(last.weightKg, weightUnit)
                   : profile?.weightKg != null
                   ? formatUserWeightWithUnit(profile.weightKg, weightUnit)
-                  : '—'}
+                  : '-'}
               </T>
               <MotionMetric
                 value={

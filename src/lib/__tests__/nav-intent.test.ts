@@ -7,7 +7,7 @@ import {
   toProgressView,
 } from '../nav-intent';
 
-describe('nav-intent — single-use tab requests', () => {
+describe('nav-intent - single-use tab requests', () => {
   it('delivers a requested workouts tab exactly once', () => {
     requestWorkoutsTab('Templates');
     expect(consumeWorkoutsTab()).toBe('Templates');

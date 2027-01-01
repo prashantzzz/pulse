@@ -25,7 +25,7 @@ export default function MuscleExercisesScreen() {
   const muscleSlug = typeof slug === 'string' ? slug : '';
   const { progress, runExit } = useScreenTransition();
 
-  // Primary movers first, then secondary — mirrors the ordering used before.
+  // Primary movers first, then secondary - mirrors the ordering used before.
   const exercises = useMemo(
     () =>
       exercisesForSlug(muscleSlug)

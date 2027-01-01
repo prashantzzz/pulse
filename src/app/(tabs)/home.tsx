@@ -30,6 +30,7 @@ import { toUserVolume, formatUserWeightWithUnit } from '../../lib/units';
 import { usePulse } from '../../store/useStore';
 import { colors, gradients, layout, radius, spacing, useAccent } from '../../theme';
 import { WalkthroughTarget, useWalkthroughScroll } from '../../walkthrough/target';
+import { useWalkthroughActive } from '../../walkthrough/context';
 
 const HOME_WALKTHROUGH_STEPS = ['home-today', 'home-next-move'] as const;
 
@@ -94,7 +95,20 @@ export default function HomeScreen() {
 
   const firstName = formatGreetingName(profile?.name);
   const screenScrollRef = useRef<ScrollView>(null);
-  const walkthroughScrollProps = useWalkthroughScroll(screenScrollRef, HOME_WALKTHROUGH_STEPS);
+  const walkthroughActive = useWalkthroughActive();
+  const wasWalkthroughActiveRef = useRef(walkthroughActive);
+  const walkthroughScrollProps = useWalkthroughScroll(screenScrollRef, HOME_WALKTHROUGH_STEPS, {
+    bottomMargin: 350,
+  });
+
+  // When the tour ends (Finish returns Home), bring the Home screen back to the top.
+  useEffect(() => {
+    const wasActive = wasWalkthroughActiveRef.current;
+    wasWalkthroughActiveRef.current = walkthroughActive;
+    if (wasActive && !walkthroughActive) {
+      screenScrollRef.current?.scrollTo({ y: 0, animated: true });
+    }
+  }, [walkthroughActive]);
 
   return (
     <Screen
@@ -271,10 +285,10 @@ export default function HomeScreen() {
                   />
                   <T variant="small" dim style={{ marginTop: 2, fontSize: 12 }}>
                     {pr.prevWeightKg != null && pr.prevWeightKg > 0
-                      ? `Previous best ${formatUserWeightWithUnit(pr.prevWeightKg, weightUnit)} × ${pr.prevReps ?? '—'} · ${pr.deltaPct > 0 ? '+' : ''}${pr.deltaPct}%`
+                      ? `Previous best ${formatUserWeightWithUnit(pr.prevWeightKg, weightUnit)} × ${pr.prevReps ?? '-'} · ${pr.deltaPct > 0 ? '+' : ''}${pr.deltaPct}%`
                       : pr.prevReps != null
                       ? `Previous best ${pr.prevReps} reps · ${pr.deltaPct > 0 ? '+' : ''}${pr.deltaPct}%`
-                      : `Your first ${pr.exerciseName} record — the story begins here.`}
+                      : `Your first ${pr.exerciseName} record - the story begins here.`}
                   </T>
                 </View>
               </View>
@@ -322,7 +336,7 @@ export default function HomeScreen() {
         </Section>
       ) : null}
 
-      {/* your next move — contextual recommendations carousel */}
+      {/* your next move - contextual recommendations carousel */}
       {suggestions.length > 0 ? (
         <WalkthroughTarget id="home-next-move">
         <Section title="Your Next Move">

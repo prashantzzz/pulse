@@ -36,7 +36,7 @@ export default function HistoryScreen() {
   }, [router]);
 
   // sort once for the list and reuse the order for per-card "previous workout"
-  // lookups — sorting inside the render loop was O(n² log n) per render
+  // lookups - sorting inside the render loop was O(n² log n) per render
   const sorted = [...workouts].sort((a, b) => new Date(b.startTime).getTime() - new Date(a.startTime).getTime());
   // content-aware categorization: title hints ("Leg Day" → Legs, "Upper Body"
   // → Upper) with a movement/region fallback for arbitrary titles

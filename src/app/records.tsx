@@ -14,7 +14,7 @@ import { usePulse } from '../store/useStore';
 import { colors, layout, radius, spacing, useAccent } from '../theme';
 
 /**
- * Personal Records hub — reachable from the Log tab's "Add Personal Record"
+ * Personal Records hub - reachable from the Log tab's "Add Personal Record"
  * quick action. Lets you log a best lift outside a session (stored as a
  * manual PR) and shows your strongest lifts from workout history, so the
  * page doubles as a records overview.
@@ -82,7 +82,7 @@ export default function RecordsScreen() {
     const savedKg = fromUserWeight(weight, weightUnit);
     addManualPR({ exerciseId, weightKg: savedKg, reps, date: new Date().toISOString() });
     setSheet(false);
-    toast(`New record saved — ${ex?.name ?? 'exercise'} ${formatWeightWithUnit(weight, weightUnit)} × ${reps}`);
+    toast(`New record saved - ${ex?.name ?? 'exercise'} ${formatWeightWithUnit(weight, weightUnit)} × ${reps}`);
   };
 
   return (
@@ -102,7 +102,7 @@ export default function RecordsScreen() {
         {manualPRs.length === 0 ? (
           <Card style={{ padding: spacing.lg }}>
             <T variant="small" dim>
-              No manual records yet. Log a best lift from the button above — it lands here and in the Progress › Records tab.
+              No manual records yet. Log a best lift from the button above - it lands here and in the Progress › Records tab.
             </T>
           </Card>
         ) : (

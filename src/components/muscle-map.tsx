@@ -12,7 +12,7 @@ import { T } from './Text';
  * Signature PULSE visualization: front/back anatomical muscle figures whose
  * muscle groups glow by recent training volume. Tap a muscle to inspect it.
  *
- * Rendered with `react-native-body-highlighter` (MIT) — a realistic SVG
+ * Rendered with `react-native-body-highlighter` (MIT) - a realistic SVG
  * anatomy map (same classic muscle-man artwork used across fitness apps),
  * with each muscle as its own clickable path. The app's coarse MuscleGroup
  * model is mapped onto the library's finer muscle slugs (e.g. Back →
@@ -24,7 +24,7 @@ import { T } from './Text';
 const VIEW_H = 400;
 const VIEW_W = 200;
 
-/** base body tone — dark charcoal to match the app's dark theme */
+/** base body tone - dark charcoal to match the app's dark theme */
 const BODY_FILL = '#1B2027';
 
 type Side = 'front' | 'back';
@@ -284,7 +284,7 @@ export function MuscleMap({
   onSelect?: (m: MuscleGroup) => void;
   selectedSlug?: Slug | null;
   onSelectSlug?: (slug: Slug, group: MuscleGroup) => void;
-  /** body model — matches the user's profile gender */
+  /** body model - matches the user's profile gender */
   gender?: 'male' | 'female';
 }) {
   const [localGroup, setLocalGroup] = useState<MuscleGroup | null>(null);
@@ -534,7 +534,7 @@ function TargetFigurePanel({
 
 /**
  * Exercise-target view: shows which muscles an exercise works on the front and
- * back figures — primary target in deep orange (smooth breathing fade-in/fade-out glow),
+ * back figures - primary target in deep orange (smooth breathing fade-in/fade-out glow),
  * secondary muscles in a lighter orange shade.
  */
 export function MuscleTargetMap({
@@ -614,7 +614,7 @@ export function MuscleLegend() {
 export { REGION_META };
 
 const styles = StyleSheet.create({
-  // no border/background here — the figure sits directly on the card so the
+  // no border/background here - the figure sits directly on the card so the
   // front/back panels look like clean, frameless body models
   figure: { flex: 1, position: 'relative' },
   figureInner: { flex: 1, alignItems: 'center', justifyContent: 'center' },

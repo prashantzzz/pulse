@@ -7,7 +7,7 @@
  *   Duration (sec), RPE, Notes
  *
  * Strength sets use weight+reps; cardio sets use distance+duration;
- * advanced users can optionally use RPE, notes and supersets — no redesign needed.
+ * advanced users can optionally use RPE, notes and supersets - no redesign needed.
  */
 
 // ---------------------------------------------------------------------------

@@ -53,7 +53,7 @@ export default function LoginScreen() {
     try {
       await resendConfirmationEmail(cleanEmail);
       setResendIn(60);
-      toast('Confirmation email sent — check your inbox');
+      toast('Confirmation email sent - check your inbox');
     } catch (err: unknown) {
       toast(formatAuthError(err));
     } finally {

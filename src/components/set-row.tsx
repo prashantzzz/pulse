@@ -98,7 +98,7 @@ export function SetRow({
       ? `${formatUserWeightWithUnit(prev.weightKg, userUnit)} × ${prev.reps}`
       : prev?.reps != null
         ? `${prev.reps} reps`
-        : '—';
+        : '-';
 
   return (
     <Pressable
@@ -139,7 +139,7 @@ export function SetRow({
           numberOfLines={1}
           ellipsizeMode="tail"
           style={{ fontSize: 12, color: prev ? colors.textDim : colors.textMuted }}>
-          {cardioLabel ? prev?.cardioLabel ?? '—' : prevDisplay}
+          {cardioLabel ? prev?.cardioLabel ?? '-' : prevDisplay}
         </T>
       </View>
 
@@ -208,7 +208,7 @@ export function SetRow({
           )
         ) : (
           <View style={styles.openCircle}>
-            {/* hollow tick — signals an incomplete set waiting to be logged */}
+            {/* hollow tick - signals an incomplete set waiting to be logged */}
             <Ionicons name="checkmark-outline" size={16} color={colors.textDim} />
           </View>
         )}

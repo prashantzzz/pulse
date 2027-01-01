@@ -262,7 +262,7 @@ export default function SignupScreen() {
                   onPress={handleResendConfirmation}
                 />
                 <Button
-                  label="I've confirmed — Sign In"
+                  label="I've confirmed - Sign In"
                   full
                   onPress={() =>
                     router.replace({ pathname: '/auth/login', params: { email: pendingEmail } } as never)

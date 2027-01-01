@@ -62,7 +62,7 @@ function findButton(root: renderer.ReactTestRenderer, label: string) {
   return root.root.findAllByType(Button).find((b) => b.props.label === label);
 }
 
-describe('Set logger — Save navigation', () => {
+describe('Set logger - Save navigation', () => {
   beforeEach(() => {
     mockExercise = 'squat';
     jest.clearAllMocks();
@@ -128,7 +128,7 @@ describe('Set logger — Save navigation', () => {
     act(() => root.unmount());
   });
 
-  it('no longer renders a Complete Set action — only Save remains', () => {
+  it('no longer renders a Complete Set action - only Save remains', () => {
     let root!: renderer.ReactTestRenderer;
     act(() => {
       root = renderer.create(React.createElement(LogSetScreen));
@@ -154,7 +154,7 @@ describe('Set logger — Save navigation', () => {
       save!.props.onPress();
     });
 
-    // Values are saved but the set is NOT completed here — completion happens
+    // Values are saved but the set is NOT completed here - completion happens
     // from the running workout screen. The log screen pops back to the existing
     // workout route and must not replace it (that tripped the options popup).
     const set = usePulse.getState().activeWorkout?.exercises[0].sets[0];
@@ -189,7 +189,7 @@ describe('Set logger — Save navigation', () => {
     });
   });
 
-  it('Save never completes a set — even when it is the last incomplete one', () => {
+  it('Save never completes a set - even when it is the last incomplete one', () => {
     // Make the current set the only remaining incomplete set in the workout.
     act(() => {
       usePulse.getState().patchSet('squat', 's-2', { completed: true, completedAt: new Date().toISOString() });

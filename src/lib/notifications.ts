@@ -142,7 +142,7 @@ export async function handleNotificationPresentation(
   };
 }
 
-// Configure foreground presentation behavior — live workout tracker stays silent in the shade without popup alert banners
+// Configure foreground presentation behavior - live workout tracker stays silent in the shade without popup alert banners
 if (Platform.OS !== 'web') {
   Notifications.setNotificationHandler({
     handleNotification: handleNotificationPresentation,
@@ -212,7 +212,7 @@ export async function setupNotificationCategories(): Promise<void> {
       },
     ]);
 
-    // 4. Category for active live workout resting (includes 'Skip Rest' and 'Finish' buttons — NO Pause button)
+    // 4. Category for active live workout resting (includes 'Skip Rest' and 'Finish' buttons - NO Pause button)
     await Notifications.setNotificationCategoryAsync(ACTIVE_WORKOUT_RESTING_CATEGORY, [
       {
         identifier: 'SKIP_REST',
@@ -406,7 +406,7 @@ export async function dismissActiveWorkoutNotification(): Promise<void> {
  * Clears a rest timer that already expired while the app was away and flips
  * the live notification back to the next set. Natural expiry mutates no store
  * state, so without this the shade can stick on "Resting" until the next
- * set/pause/skip — the expiry path is the one place the notification is never
+ * set/pause/skip - the expiry path is the one place the notification is never
  * re-posted. Silent by design: the in-app workout screen owns the chime and
  * toast when it is open. Returns true when it cleared an expired timer.
  */

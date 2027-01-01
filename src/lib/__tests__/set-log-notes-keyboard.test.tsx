@@ -30,7 +30,7 @@ jest.mock('expo-router', () => ({
 import LogSetScreen from '../../app/workout/[id]/log';
 import { usePulse } from '../../store/useStore';
 
-describe('Set logger — notes field stays above the keyboard', () => {
+describe('Set logger - notes field stays above the keyboard', () => {
   beforeEach(() => {
     jest.useFakeTimers();
     usePulse.setState({
@@ -113,7 +113,7 @@ describe('Set logger — notes field stays above the keyboard', () => {
     expect(scrollSpy).toHaveBeenCalled();
     const callsAfterFocus = scrollSpy.mock.calls.length;
 
-    // Typing a new line grows the field — it must stay visible.
+    // Typing a new line grows the field - it must stay visible.
     act(() => {
       notesInput.props.onContentSizeChange();
       jest.advanceTimersByTime(50);

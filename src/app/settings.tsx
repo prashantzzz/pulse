@@ -339,7 +339,7 @@ export default function SettingsScreen() {
             <View style={{ flex: 1 }}>
               <T variant="bodySemi">Weight Units</T>
               <T variant="micro" muted>
-                {weightUnit === 'kg' ? 'Metric — Kilograms (kg)' : 'Imperial — Pounds (lbs)'}
+                {weightUnit === 'kg' ? 'Metric - Kilograms (kg)' : 'Imperial - Pounds (lbs)'}
               </T>
             </View>
             <View style={{ flexDirection: 'row', backgroundColor: colors.surface3, borderRadius: radius.pill, padding: 3, borderWidth: 1, borderColor: colors.border }}>

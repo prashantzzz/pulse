@@ -92,7 +92,7 @@ function recordOrder(root: renderer.ReactTestRenderer): string[] {
         node.props.accessibilityLabel.endsWith(' record'),
     )
     .map((n) => n.props.accessibilityLabel as string);
-  // Composite and host instances both carry the label — keep one per row.
+  // Composite and host instances both carry the label - keep one per row.
   return [...new Set(labels)];
 }
 
@@ -134,7 +134,7 @@ describe('Records tab redesign (real data only)', () => {
     expect(text).toContain('133.3 kg');
     // The real set behind the record is shown (weight × reps)
     expect(text).toContain('100 kg × 10');
-    // No standalone 'Highest' pill (it overlapped the name) — rank lives on the
+    // No standalone 'Highest' pill (it overlapped the name) - rank lives on the
     // thumbnails. Note: the sort pill reads 'Highest 1RM', which is unaffected.
     const pill = root.root
       .findAllByType(T)

@@ -59,7 +59,7 @@ function makeCompletedSet(weightKg: number, reps: number) {
   };
 }
 
-describe('Running workout — exercise card PR badge', () => {
+describe('Running workout - exercise card PR badge', () => {
   beforeEach(() => {
     jest.useFakeTimers();
     jest.spyOn(BackHandler, 'addEventListener').mockImplementation(

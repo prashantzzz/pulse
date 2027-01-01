@@ -181,7 +181,7 @@ export function getGoalProfile(
     },
     {
       title: 'Training Consistency',
-      desc: 'Missing a single workout is completely normal. Never double up volume to compensate—simply resume at the next scheduled session.',
+      desc: 'Missing a single workout is completely normal. Never double up volume to compensate; simply resume at the next scheduled session.',
     },
   ];
 

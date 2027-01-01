@@ -59,7 +59,7 @@ export const WALKTHROUGH_STEPS: WalkthroughStep[] = [
     route: '/(tabs)/progress',
     targetId: 'progress-body-map',
     title: 'Tap a Muscle',
-    body: 'Your heatmap fills in as you train. Tap any muscle to see volume, recovery load, and matching exercises. Try tapping a highlighted muscle now — this preview clears when the tour ends.',
+    body: 'Your heatmap fills in as you train. Tap any muscle to see volume, recovery load, and matching exercises. Try tapping a highlighted muscle now - this preview clears when the tour ends.',
     interactive: true,
   },
   {
@@ -68,7 +68,7 @@ export const WALKTHROUGH_STEPS: WalkthroughStep[] = [
     route: '/(tabs)/profile',
     targetId: 'profile-header',
     title: 'Make It Yours',
-    body: 'Tap your profile photo to change it. Your training summary — longest streak, workouts, total volume, and PRs — updates automatically as you train.',
+    body: 'Tap your profile photo to change it. Your training summary - longest streak, workouts, total volume, and PRs - updates automatically as you train.',
   },
   {
     id: 'profile-health',

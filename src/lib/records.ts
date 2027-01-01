@@ -6,7 +6,7 @@ import { bestForExercise, e1rm, recordEvents, workingSet } from './stats';
  * Records data layer for the Progress → Records tab.
  *
  * Everything here is derived from the user's real workout history (plus their
- * manually logged PRs) — no placeholders, no synthetic numbers. The metrics:
+ * manually logged PRs) - no placeholders, no synthetic numbers. The metrics:
  * - PR events: every time a completed set sets a new all-time best for its
  *   exercise (estimated 1RM for weighted lifts, reps for bodyweight/cardio,
  *   matching the detectPRs semantics).

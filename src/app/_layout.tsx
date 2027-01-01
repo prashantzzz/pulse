@@ -44,9 +44,9 @@ import { WalkthroughOverlay } from '../walkthrough/overlay';
 
 // react-native-web dev mode logs `Received false for a non-boolean attribute
 // collapsable` for every RN Animated component. It is harmless and never
-// happens in production — filter it so the Expo dev overlay stays quiet.
+// happens in production - filter it so the Expo dev overlay stays quiet.
 // Likewise, react-native-svg passes RNW responder props onto SVG DOM nodes on
-// web, and React DOM dev warns about each one (tap handling still works —
+// web, and React DOM dev warns about each one (tap handling still works -
 // react-native-svg maps onPress to onClick on web).
 if (Platform.OS === 'web' && typeof console !== 'undefined' && __DEV__) {
   const origError = console.error;
@@ -124,7 +124,7 @@ export default function RootLayout() {
       if (nextState === 'active') {
         syncWorkoutReminder().catch(() => {});
         // A rest timer may have expired while the app was away: flip the live
-        // notification back to the next set (silent — the workout screen owns
+        // notification back to the next set (silent - the workout screen owns
         // the chime/toast when it is open).
         import('../lib/notifications').then(({ reconcileExpiredRestTimer }) => {
           reconcileExpiredRestTimer().catch(() => {});
@@ -317,7 +317,7 @@ export default function RootLayout() {
           usePulse.getState().requestWorkoutMenu(curr.id);
           openRoute(`/workout/${curr.id}`);
         } else {
-          // Stale notification — the workout was already finished or discarded.
+          // Stale notification - the workout was already finished or discarded.
           openRoute('/(tabs)/home');
         }
       } else if (actionId === Notifications.DEFAULT_ACTION_IDENTIFIER) {
