@@ -4,7 +4,7 @@ import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
 import { useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, BackHandler, Platform, Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { ActivityIndicator, BackHandler, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 
 import { AccentPreview } from '../components/accent-preview';
 import { T } from '../components/Text';
@@ -15,12 +15,18 @@ import { isSupabaseConfigured } from '../lib/supabase';
 import { useAuth } from '../store/useAuth';
 import { usePulse } from '../store/useStore';
 import { ACCENTS, colors, radius, spacing, useAccent, type AccentKey } from '../theme';
+import { WalkthroughTarget, useWalkthroughScroll } from '../walkthrough/target';
 
 const ACCENT_ORDER = Object.keys(ACCENTS) as AccentKey[];
+const SETTINGS_WALKTHROUGH_STEPS = ['settings-theme-units', 'settings-data'] as const;
 
 export default function SettingsScreen() {
   useAccent();
   const router = useRouter();
+  const screenScrollRef = useRef<ScrollView>(null);
+  const walkthroughScrollProps = useWalkthroughScroll(screenScrollRef, SETTINGS_WALKTHROUGH_STEPS, {
+    bottomMargin: 290,
+  });
   const user = useAuth((s) => s.user);
   const signOut = useAuth((s) => s.signOut);
   const isAuthenticated = useAuth((s) => s.isAuthenticated);
@@ -182,7 +188,7 @@ export default function SettingsScreen() {
   const previewSets = importPreview?.workouts.reduce((acc, w) => acc + w.exercises.reduce((a, e) => a + e.sets.length, 0), 0) ?? 0;
 
   return (
-    <Screen scroll>
+    <Screen scroll scrollRef={screenScrollRef} scrollProps={walkthroughScrollProps}>
       <ScreenHeader
         title="Settings"
         back
@@ -294,6 +300,7 @@ export default function SettingsScreen() {
         </Card>
 
         {/* Appearance */}
+        <WalkthroughTarget id="settings-theme-units" style={{ gap: spacing.md }}>
         <Card style={{ padding: spacing.md }}>
           <T variant="label" dim style={{ marginBottom: spacing.sm }}>
             Appearance
@@ -371,8 +378,10 @@ export default function SettingsScreen() {
             switchValue={haptics}
           />
         </Card>
+        </WalkthroughTarget>
 
         {/* Data Management */}
+        <WalkthroughTarget id="settings-data">
         <Card style={{ padding: spacing.md }}>
           <T variant="label" dim style={{ marginBottom: spacing.sm }}>
             Your Data
@@ -422,6 +431,7 @@ export default function SettingsScreen() {
             <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
           </Pressable>
         </Card>
+        </WalkthroughTarget>
 
         <Card style={{ padding: spacing.md }}>
           <T variant="label" dim style={{ marginBottom: spacing.sm }}>

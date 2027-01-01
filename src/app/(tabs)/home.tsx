@@ -29,6 +29,9 @@ import {
 import { toUserVolume, formatUserWeightWithUnit } from '../../lib/units';
 import { usePulse } from '../../store/useStore';
 import { colors, gradients, layout, radius, spacing, useAccent } from '../../theme';
+import { WalkthroughTarget, useWalkthroughScroll } from '../../walkthrough/target';
+
+const HOME_WALKTHROUGH_STEPS = ['home-today', 'home-next-move'] as const;
 
 export default function HomeScreen() {
   // subscribe so this screen re-renders (and recreates its children) live on accent change
@@ -90,10 +93,14 @@ export default function HomeScreen() {
   const lastStats = last ? workoutStats(last) : null;
 
   const firstName = formatGreetingName(profile?.name);
+  const screenScrollRef = useRef<ScrollView>(null);
+  const walkthroughScrollProps = useWalkthroughScroll(screenScrollRef, HOME_WALKTHROUGH_STEPS);
 
   return (
     <Screen
       scroll
+      scrollRef={screenScrollRef}
+      scrollProps={walkthroughScrollProps}
       onSwipeLeft={() => router.navigate('/(tabs)/workouts' as never)}
       contentStyle={{ paddingBottom: layout.tabContentBottomPad, paddingTop: layout.screenTopPad }}>
       {/* header */}
@@ -123,6 +130,7 @@ export default function HomeScreen() {
 
       {/* today's workout hero */}
       <MotionReveal variant="hero" delay={130} observe={false}>
+      <WalkthroughTarget id="home-today">
       {smartPlanResult.state === 'NO_PLANS' ? (
         <View style={{ marginTop: spacing.lg }}>
           <Card key={`starter-${accentKey}`} gradient="charcoal" style={{ padding: spacing.lg, borderRadius: radius.xxl, borderWidth: 1, borderColor: `${colors.accent}33` }}>
@@ -175,6 +183,7 @@ export default function HomeScreen() {
           />
         </View>
       )}
+      </WalkthroughTarget>
       </MotionReveal>
 
       {/* quick summary */}
@@ -315,6 +324,7 @@ export default function HomeScreen() {
 
       {/* your next move — contextual recommendations carousel */}
       {suggestions.length > 0 ? (
+        <WalkthroughTarget id="home-next-move">
         <Section title="Your Next Move">
           <MotionReveal delay={90}>
           {workouts.length > 0 && (
@@ -371,6 +381,7 @@ export default function HomeScreen() {
           )}
           </MotionReveal>
         </Section>
+        </WalkthroughTarget>
       ) : null}
 
 

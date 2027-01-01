@@ -1,8 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
-import { useState } from 'react';
-import { ActivityIndicator, Modal, Platform, Pressable, StyleSheet, View } from 'react-native';
+import { useRef, useState } from 'react';
+import { ActivityIndicator, Modal, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { ProgressRing } from '../../components/ring';
 import { T } from '../../components/Text';
@@ -19,6 +19,9 @@ import { accentTint, colors, layout, radius, spacing, useAccent } from '../../th
 import { hapticsLight, hapticsSuccess, hapticsWarning } from '../../lib/haptics';
 import { pickAndCropAvatar, pickRawAvatarImage, removeAvatarImage, uploadAvatarImage, type PickedImageResult } from '../../lib/storage';
 import { AvatarCropModal } from '../../components/avatar-crop-modal';
+import { WalkthroughTarget, useWalkthroughScroll } from '../../walkthrough/target';
+
+const PROFILE_WALKTHROUGH_STEPS = ['profile-header', 'profile-bmi', 'profile-last30'] as const;
 
 export default function ProfileScreen() {
   useAccent();
@@ -34,6 +37,10 @@ export default function ProfileScreen() {
   const [uploading, setUploading] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
   const [cropImageUri, setCropImageUri] = useState<string | null>(null);
+  const screenScrollRef = useRef<ScrollView>(null);
+  const walkthroughScrollProps = useWalkthroughScroll(screenScrollRef, PROFILE_WALKTHROUGH_STEPS, {
+    bottomMargin: 150,
+  });
 
   const handleSaveCroppedAvatar = async (picked: PickedImageResult) => {
     setUploading(true);
@@ -113,10 +120,13 @@ export default function ProfileScreen() {
   return (
     <Screen
       scroll
+      scrollRef={screenScrollRef}
+      scrollProps={walkthroughScrollProps}
       onSwipeRight={() => router.push('/progress' as never)}
       contentStyle={{ paddingBottom: layout.tabContentBottomPad, paddingTop: layout.screenTopPad }}>
       {/* header */}
       <MotionReveal variant="hero" observe={false}>
+      <WalkthroughTarget id="profile-header">
       <View style={styles.headerCard}>
         <LinearGradient colors={[accentTint(colors.accent, 0.15), '#0D0F12']} style={StyleSheet.absoluteFill} />
         <View style={[styles.headerGlow, { backgroundColor: `${colors.accent}14` }]} />
@@ -157,9 +167,11 @@ export default function ProfileScreen() {
           <HeaderStat label="PRs" value={`${prCount}`} accent />
         </Row>
       </View>
+      </WalkthroughTarget>
       </MotionReveal>
 
       {/* body metrics & bmi */}
+      <WalkthroughTarget id="profile-bmi">
       <Section title="Body & Health Metrics" action={profile?.heightCm ? 'Update' : 'Set Up'} onAction={() => router.push('/measure' as never)}>
         {!profile?.heightCm ? (
           <Card style={{ padding: spacing.lg, gap: spacing.md }}>
@@ -253,8 +265,10 @@ export default function ProfileScreen() {
           </Card>
         )}
       </Section>
+      </WalkthroughTarget>
 
       {/* monthly progress ring */}
+      <WalkthroughTarget id="profile-last30">
       <Section title="Last 30 days">
         <Card style={{ padding: spacing.lg }}>
           <Row align="space-between">
@@ -278,6 +292,7 @@ export default function ProfileScreen() {
           </Row>
         </Card>
       </Section>
+      </WalkthroughTarget>
 
       {/* favorites */}
       <Section title="Favorite Exercises">

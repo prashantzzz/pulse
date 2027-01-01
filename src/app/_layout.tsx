@@ -39,6 +39,8 @@ import {
 import { schedulePlayStoreUpdateCheck } from '../lib/in-app-update';
 import { shouldMountAppShell } from '../lib/launch';
 import { MotionSession } from '../motion';
+import { WalkthroughProvider } from '../walkthrough/context';
+import { WalkthroughOverlay } from '../walkthrough/overlay';
 
 // react-native-web dev mode logs `Received false for a non-boolean attribute
 // collapsable` for every RN Animated component. It is harmless and never
@@ -454,6 +456,7 @@ export default function RootLayout() {
 
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
+      <WalkthroughProvider pathname={pathname}>
       <MotionSession pathname={pathname}>
       <StatusBar style="light" />
       <Stack
@@ -483,6 +486,8 @@ export default function RootLayout() {
         </View>
       )}
       <ToastHost />
+      <WalkthroughOverlay />
+      </WalkthroughProvider>
     </GestureHandlerRootView>
   );
 }

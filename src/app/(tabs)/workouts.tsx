@@ -37,8 +37,11 @@ import { consumeWorkoutsTab } from '../../lib/nav-intent';
 import { shouldConfirmTemplateReplace } from '../../lib/plan-replacement';
 import { colors, gradients, layout, radius, spacing, useAccent } from '../../theme';
 import type { WorkoutPlan } from '../../types';
+import { useWalkthroughStepForScreen } from '../../walkthrough/context';
+import { WalkthroughTarget, useWalkthroughScroll } from '../../walkthrough/target';
 
 const PAGE_SIZE = 4;
+const WORKOUTS_WALKTHROUGH_STEPS = ['workouts-recommended', 'workouts-all-templates'] as const;
 
 export default function WorkoutsScreen() {
   useAccent();
@@ -50,14 +53,16 @@ export default function WorkoutsScreen() {
   const profile = usePulse((s) => s.profile);
 
   const [tab, setTab] = useState<'My Plans' | 'Templates'>('My Plans');
-
+  const walkthroughStep = useWalkthroughStepForScreen('workouts');
   // Disable page scrolling while a plan card is being dragged, so the drag
   // gesture is never stolen by the ScrollView mid-reorder. The list uses this
   // same ScrollView (ref + offset) to auto-scroll when the finger reaches the
   // top/bottom edge of a long list.
   const [reorderingPlans, setReorderingPlans] = useState(false);
+
   const scrollRef = useRef<ScrollView>(null);
   const scrollOffsetRef = useRef(0);
+  const walkthroughScrollProps = useWalkthroughScroll(scrollRef, WORKOUTS_WALKTHROUGH_STEPS);
   // Maximum scrollable offset (content − viewport), kept in sync so the drag
   // list can clamp auto-scroll targets to the real end of the page.
   const scrollLimitRef = useRef(0);
@@ -71,12 +76,13 @@ export default function WorkoutsScreen() {
   };
 
   // Open a specific segment when arriving with a navigation intent (e.g. the
-  // Log hub's "Browse Workout Templates").
+  // Log hub's "Browse Workout Templates"). The walkthrough opens Templates too.
   useFocusEffect(
     useCallback(() => {
       const intent = consumeWorkoutsTab();
       if (intent) setTab(intent);
-    }, []),
+      if (walkthroughStep) setTab('Templates');
+    }, [walkthroughStep]),
   );
 
   // Compute personalized template recommendation from canonical user profile
@@ -146,6 +152,7 @@ export default function WorkoutsScreen() {
         scrollEventThrottle: 16,
         onScroll: (e) => {
           scrollOffsetRef.current = e.nativeEvent.contentOffset.y;
+          walkthroughScrollProps.onScroll(e);
         },
         onContentSizeChange: (_w, h) => {
           scrollContentHeightRef.current = h;
@@ -191,7 +198,9 @@ export default function WorkoutsScreen() {
       </Row>
 
       {/* Main Tabs: My Plans | Templates */}
-      <Segmented options={['My Plans', 'Templates']} value={tab} onChange={setTab} />
+      <WalkthroughTarget id="workouts-templates-tab">
+        <Segmented options={['My Plans', 'Templates']} value={tab} onChange={setTab} />
+      </WalkthroughTarget>
 
       {/* Tab: My Plans */}
       {tab === 'My Plans' ? (
@@ -253,7 +262,7 @@ export default function WorkoutsScreen() {
         /* Tab: Templates */
         <View style={{ marginTop: spacing.lg, gap: spacing.xl }}>
           {/* Keep the profile pick out of filtered results. */}
-          <View style={{ gap: spacing.sm }}>
+          <WalkthroughTarget id="workouts-recommended" style={{ gap: spacing.sm }}>
             <Row align="space-between" style={{ paddingHorizontal: 2 }}>
               <T variant="label" accent style={{ letterSpacing: 0.8 }}>
                 YOUR RECOMMENDED PLAN
@@ -269,26 +278,28 @@ export default function WorkoutsScreen() {
               onUse={() => handleApplyTemplate(recommendation.modifiedTemplate)}
             />
             </MotionReveal>
-          </View>
+          </WalkthroughTarget>
 
           {/* Bottom Section: All Templates Browser */}
           <View style={{ gap: spacing.md, marginTop: spacing.sm }}>
-            <Row align="space-between">
-              <T variant="h3">Templates · {filteredTemplates.length}</T>
-              {activeFilters && (
-                <Pressable accessibilityRole="button" onPress={() => changeFilters({})} hitSlop={10}>
-                  <T variant="smallMedium" accent>Clear filters</T>
-                </Pressable>
-              )}
-            </Row>
-            <FilterLine label="Experience" options={['Beginner', 'Intermediate', 'Advanced'] as const}
-              value={filters.experience} onChange={experience => changeFilters({ ...filters, experience })} />
-            <FilterLine label="Days per week" options={TEMPLATE_DAYS}
-              value={filters.days} onChange={days => changeFilters({ ...filters, days })} />
-            <FilterLine label="Training focus" options={TEMPLATE_FOCUS}
-              value={filters.focus} onChange={focus => changeFilters({ ...filters, focus })} />
-            <FilterLine label="Equipment" options={TEMPLATE_GEAR}
-              value={filters.gear} onChange={gear => changeFilters({ ...filters, gear })} />
+            <WalkthroughTarget id="workouts-all-templates" style={{ gap: spacing.md }}>
+              <Row align="space-between">
+                <T variant="h3">Templates · {filteredTemplates.length}</T>
+                {activeFilters && (
+                  <Pressable accessibilityRole="button" onPress={() => changeFilters({})} hitSlop={10}>
+                    <T variant="smallMedium" accent>Clear filters</T>
+                  </Pressable>
+                )}
+              </Row>
+              <FilterLine label="Experience" options={['Beginner', 'Intermediate', 'Advanced'] as const}
+                value={filters.experience} onChange={experience => changeFilters({ ...filters, experience })} />
+              <FilterLine label="Days per week" options={TEMPLATE_DAYS}
+                value={filters.days} onChange={days => changeFilters({ ...filters, days })} />
+              <FilterLine label="Training focus" options={TEMPLATE_FOCUS}
+                value={filters.focus} onChange={focus => changeFilters({ ...filters, focus })} />
+              <FilterLine label="Equipment" options={TEMPLATE_GEAR}
+                value={filters.gear} onChange={gear => changeFilters({ ...filters, gear })} />
+            </WalkthroughTarget>
 
             {/* Template Cards List */}
             <View style={{ marginTop: spacing.xs, gap: spacing.lg }}>

@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
 
 import { BottomSheet } from '../../components/misc';
@@ -17,9 +17,12 @@ import { EXERCISE_MAP } from '../../data/exercises';
 import { consumeProgressTab, PROGRESS_VIEWS, toProgressView, type ProgressView } from '../../lib/nav-intent';
 import { usePulse } from '../../store/useStore';
 import { colors, layout, spacing, useAccent } from '../../theme';
+import { useWalkthroughStepForScreen } from '../../walkthrough/context';
+import { useWalkthroughScroll } from '../../walkthrough/target';
 
 
 const TIMEFRAME_VIEWS: ProgressView[] = ['Strength', 'Volume', 'Regularity'];
+const PROGRESS_WALKTHROUGH_STEPS = ['progress-muscle'] as const;
 
 export default function ProgressScreen() {
   useAccent();
@@ -33,6 +36,13 @@ export default function ProgressScreen() {
   // `?tab=` covers external deep links; in-app navigation uses the more
   // reliable nav-intent (see consumeProgressTab below).
   const [view, setView] = useState<ProgressView>(() => toProgressView(tab) ?? 'Body');
+  const walkthroughStep = useWalkthroughStepForScreen('progress');
+  const scrollRef = useRef<ScrollView>(null);
+  const walkthroughScrollProps = useWalkthroughScroll(scrollRef, PROGRESS_WALKTHROUGH_STEPS, {
+    // Leave room below the body map for the tour popup so muscles stay tappable.
+    bottomMargin: 360,
+  });
+
   const [tf, setTf] = useState<ProgressTimeframe>('3M');
   const [exerciseId, setExerciseId] = useState<string>('bench-press');
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -43,7 +53,8 @@ export default function ProgressScreen() {
     useCallback(() => {
       const intent = consumeProgressTab();
       if (intent) setView(intent);
-    }, []),
+      if (walkthroughStep?.id === 'progress-muscle') setView('Body');
+    }, [walkthroughStep]),
   );
 
   const chartW = Math.min(width - 32, 600) - 32;
@@ -62,6 +73,8 @@ export default function ProgressScreen() {
   return (
     <Screen
       scroll
+      scrollRef={scrollRef}
+      scrollProps={walkthroughScrollProps}
       onSwipeRight={() => router.navigate('/(tabs)/workouts' as never)}
       onSwipeLeft={() => router.navigate('/(tabs)/profile' as never)}
       contentStyle={{ paddingBottom: layout.tabContentBottomPad, paddingTop: layout.screenTopPad }}>

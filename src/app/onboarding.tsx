@@ -15,6 +15,7 @@ import { useAuth } from '../store/useAuth';
 import { usePulse } from '../store/useStore';
 import { upsertProfile } from '../lib/auth';
 import { addFriendConnection, getPendingInvite, joinCloudChallenge } from '../lib/social';
+import { markWalkthroughPending } from '../walkthrough/storage';
 import type { UserProfile } from '../types';
 
 const GENDERS = [
@@ -138,6 +139,9 @@ export default function OnboardingScreen() {
     if (user?.id) {
       upsertProfile(user.id, profile).catch(() => {});
     }
+
+    // Brand-new user: arm the one-time product walkthrough for the first Home visit.
+    await markWalkthroughPending();
 
     const pending = await getPendingInvite().catch(() => null);
     if (pending && user?.id) {

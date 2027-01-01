@@ -1,3 +1,7 @@
+import mockAsyncStorage from '@react-native-async-storage/async-storage/jest/async-storage-mock';
+
+jest.mock('@react-native-async-storage/async-storage', () => mockAsyncStorage);
+
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import OnboardingScreen from '../../app/onboarding';
 import { Button, Chip } from '../../components/ui';
@@ -51,6 +55,7 @@ it('previews the same three-step recommendation that Workouts receives and finis
   expect(profile.heightCm).toBeUndefined();
   expect(mockMeasurement).not.toHaveBeenCalled();
   expect(mockReplace).toHaveBeenCalledTimes(1);
+  await expect(mockAsyncStorage.getItem('nextrep-walkthrough-pending-v1')).resolves.toBe('1');
   act(() => tree.unmount());
 });
 

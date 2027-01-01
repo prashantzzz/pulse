@@ -1,7 +1,7 @@
 import { recoveryLoad } from '../../lib/coaching';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { Animated, Pressable, StyleSheet, View } from 'react-native';
 import type { Slug } from 'react-native-body-highlighter';
 
@@ -16,6 +16,9 @@ import { toUserVolume, formatUserWeightWithUnit } from '../../lib/units';
 import { usePulse } from '../../store/useStore';
 import { colors, radius, spacing } from '../../theme';
 import type { BodyMeasurement, MuscleGroup, MuscleSlug, UserProfile, Workout } from '../../types';
+import { useWalkthroughDemoHeatmap } from '../../walkthrough/context';
+import { DEMO_HEATMAP_INTENSITY, resolveBodyHeatmapIntensity } from '../../walkthrough/steps';
+import { WalkthroughTarget } from '../../walkthrough/target';
 import { progressStyles } from './shared';
 
 
@@ -47,6 +50,18 @@ export function BodyView({
   const weightUnit = usePulse((s) => s.weightUnit);
   const [selMuscle, setSelMuscle] = useState<MuscleGroup | null>(null);
   const [selSlug, setSelSlug] = useState<Slug | null>(null);
+  const showDemoHeatmap = useWalkthroughDemoHeatmap();
+  const wasDemoRef = useRef(showDemoHeatmap);
+
+  // Tutorial preview only: remove the fake heatmap and any demo selection as
+  // soon as the tour leaves Progress or closes. Nothing is persisted.
+  useLayoutEffect(() => {
+    if (wasDemoRef.current && !showDemoHeatmap) {
+      setSelMuscle(null);
+      setSelSlug(null);
+    }
+    wasDemoRef.current = showDemoHeatmap;
+  }, [showDemoHeatmap]);
 
   const [period, setPeriod] = useState(28);
   const range = period ? workoutsInLastDays(workouts, period) : workouts;
@@ -115,7 +130,22 @@ export function BodyView({
   const activeVolume = selSlug ? (slugDetail?.volume ?? 0) : (muscleDetail?.volume ?? 0);
   const avgWeeklySets = activeSets / weeksSinceStart;
 
-  const efficiency = getTrainingEfficiency(avgWeeklySets);
+  // Tutorial preview keeps the tapped-muscle detail panel plausible without
+  // touching real stats; all of it disappears when the demo heatmap turns off.
+  const demoTargetSlug = selSlug
+    ? String(selSlug)
+    : selMuscle
+      ? GROUP_TO_SLUGS[selMuscle]?.[0]
+      : null;
+  const demoValue = demoTargetSlug ? (DEMO_HEATMAP_INTENSITY[demoTargetSlug] ?? 0.5) : 0.5;
+  const previewSets = Math.max(1, Math.round(demoValue * 12));
+  const previewVolume = Math.round(previewSets * 165);
+  const previewWeekly = Math.max(0.8, Math.round(demoValue * 8 * 10) / 10);
+  const shownSets = showDemoHeatmap ? previewSets : activeSets;
+  const shownVolume = showDemoHeatmap ? previewVolume : activeVolume;
+  const shownWeekly = showDemoHeatmap ? previewWeekly : avgWeeklySets;
+
+  const efficiency = getTrainingEfficiency(shownWeekly);
   const efficiencyColor = efficiency.level === 3 ? colors.zoneWell : efficiency.level === 2 ? colors.zoneMod : colors.zoneLow;
   const efficiencyBg = efficiency.level === 3 ? 'rgba(34, 197, 94, 0.15)' : efficiency.level === 2 ? 'rgba(245, 158, 11, 0.15)' : 'rgba(239, 68, 68, 0.15)';
 
@@ -163,18 +193,20 @@ export function BodyView({
           <T variant="small" dim style={{ marginTop: spacing.sm }}>
             Primary sets count once, supporting sets count half. Tap a muscle for details.
           </T>
-          <MuscleMap
-            intensity={intensity}
-            selected={selMuscle}
-            selectedSlug={selSlug}
-            onSelect={setSelMuscle}
-            onSelectSlug={(slug, group) => {
-              setSelSlug(slug);
-              setSelMuscle(group);
-            }}
-            height={280}
-            gender={profile?.gender ?? 'male'}
-          />
+          <WalkthroughTarget id="progress-body-map">
+            <MuscleMap
+              intensity={resolveBodyHeatmapIntensity(intensity, showDemoHeatmap)}
+              selected={selMuscle}
+              selectedSlug={selSlug}
+              onSelect={setSelMuscle}
+              onSelectSlug={(slug, group) => {
+                setSelSlug(slug);
+                setSelMuscle(group);
+              }}
+              height={280}
+              gender={profile?.gender ?? 'male'}
+            />
+          </WalkthroughTarget>
         </View>
         <View style={{ marginTop: spacing.md, alignItems: 'center' }}>
           <MuscleLegend />
@@ -187,21 +219,21 @@ export function BodyView({
             <T variant="h3">{displayTitle}</T>
             <View style={[progressStyles.deltaBadge, { backgroundColor: efficiencyBg, borderRadius: radius.pill }]}>
               <T variant="micro" style={{ color: efficiencyColor, fontWeight: '700' }}>
-                {activeSets === 0 ? 'No sets' : efficiency.level === 3 ? 'Higher volume' : efficiency.level === 2 ? 'Moderate volume' : 'Lower volume'}
+                {shownSets === 0 ? 'No sets' : efficiency.level === 3 ? 'Higher volume' : efficiency.level === 2 ? 'Moderate volume' : 'Lower volume'}
               </T>
             </View>
           </Row>
 
           <Row align="space-between" style={{ marginTop: spacing.md }}>
             <View style={{ alignItems: 'center', gap: 2 }}>
-              <T variant="numSm">{activeSets}</T>
+              <T variant="numSm">{shownSets}</T>
               <T variant="micro" muted>
                 Set credits
               </T>
             </View>
             <View style={{ alignItems: 'center', gap: 2 }}>
               <T variant="numSm" accent>
-                {Math.round(toUserVolume(activeVolume, weightUnit)).toLocaleString()}
+                {Math.round(toUserVolume(shownVolume, weightUnit)).toLocaleString()}
               </T>
               <T variant="micro" muted>
                 Load ({weightUnit})
@@ -209,7 +241,7 @@ export function BodyView({
             </View>
             <View style={{ alignItems: 'center', gap: 2 }}>
               <T variant="numSm" style={{ color: efficiencyColor }}>
-                {avgWeeklySets.toFixed(1)}
+                {shownWeekly.toFixed(1)}
               </T>
               <T variant="micro" muted>
                 Avg sets/wk
@@ -218,8 +250,12 @@ export function BodyView({
           </Row>
 
           <View style={{ gap: 4, marginTop: spacing.md }}>
-            <T variant="smallMedium">{selMuscle} · {load ? load.pressure >= 4 ? 'High recent load' : load.pressure >= 1 ? 'Moderate recent load' : 'Light recent load' : 'No work in 7 days'}</T>
-            {load && (
+            <T variant="smallMedium">
+              {showDemoHeatmap
+                ? `${selMuscle} · Preview recovery load`
+                : `${selMuscle} · ${load ? load.pressure >= 4 ? 'High recent load' : load.pressure >= 1 ? 'Moderate recent load' : 'Light recent load' : 'No work in 7 days'}`}
+            </T>
+            {!showDemoHeatmap && load && (
               <T variant="small" dim>
                 {load.credits} credits over 7 days.{load.usualWeekly ? ` Prior 4 weeks averaged ${load.usualWeekly.toFixed(1)} per week.` : ''} Estimate uses time, workload and {load.effortKnown ? 'logged effort where available' : 'assumed moderate effort'}. Check how you feel before training.
               </T>
@@ -230,7 +266,7 @@ export function BodyView({
           <View style={styles.recencyRow}>
             <Ionicons name="time-outline" size={13} color={colors.textDim} />
             <T variant="micro" dim style={{ fontSize: 11 }}>
-              {recencyText}
+              {showDemoHeatmap ? 'Tutorial preview — clears when the tour ends' : recencyText}
             </T>
           </View>
 
