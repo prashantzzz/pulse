@@ -24,6 +24,7 @@ jest.mock('expo-router', () => ({
 }));
 
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
+import { useEffect } from 'react';
 import { Text } from 'react-native';
 
 import {
@@ -32,8 +33,48 @@ import {
   resolveBodyHeatmapIntensity,
 } from '../../walkthrough/steps';
 import { markWalkthroughPending, markWalkthroughSeen, shouldShowWalkthrough } from '../../walkthrough/storage';
-import { WalkthroughProvider, useWalkthrough, useWalkthroughDemoHeatmap } from '../../walkthrough/context';
+import {
+  WalkthroughProvider,
+  useWalkthrough,
+  useWalkthroughActions,
+  useWalkthroughDemoHeatmap,
+} from '../../walkthrough/context';
 import { WalkthroughOverlay } from '../../walkthrough/overlay';
+
+const MOCK_RECTS: Record<string, { x: number; y: number; width: number; height: number }> = {
+  'home-today': { x: 20, y: 120, width: 320, height: 160 },
+  'home-next-move': { x: 20, y: 300, width: 320, height: 140 },
+  'workouts-templates-tab': { x: 20, y: 150, width: 320, height: 44 },
+  'workouts-recommended': { x: 20, y: 220, width: 320, height: 180 },
+  'workouts-all-templates': { x: 20, y: 260, width: 320, height: 150 },
+  'progress-body-map': { x: 16, y: 150, width: 328, height: 420 },
+  'profile-header': { x: 16, y: 100, width: 328, height: 180 },
+  'profile-health': { x: 16, y: 180, width: 328, height: 420 },
+  'settings-theme-units': { x: 16, y: 180, width: 328, height: 260 },
+  'settings-data': { x: 16, y: 260, width: 328, height: 220 },
+  'nav-home': { x: 80, y: 720, width: 40, height: 28 },
+  'nav-workouts': { x: 150, y: 720, width: 40, height: 28 },
+  'nav-progress': { x: 280, y: 720, width: 40, height: 28 },
+  'nav-profile': { x: 350, y: 720, width: 40, height: 28 },
+  'nav-bar': { x: 16, y: 690, width: 328, height: 66 },
+};
+
+function MockTargets() {
+  const { registerTarget } = useWalkthroughActions();
+  useEffect(() => {
+    const cleanups = Object.entries(MOCK_RECTS).map(([id, rect]) =>
+      registerTarget(id, (cb) => cb(rect)),
+    );
+    return () => cleanups.forEach((cleanup) => cleanup());
+  }, [registerTarget]);
+  return null;
+}
+
+async function waitMs(ms: number) {
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, ms));
+  });
+}
 
 function Probe() {
   const { active, stepIndex, step, totalSteps } = useWalkthrough();
@@ -138,12 +179,14 @@ describe('new-user walkthrough', () => {
     act(() => {
       renderer = create(
         <WalkthroughProvider pathname="/home">
+          <MockTargets />
           <Probe />
           <WalkthroughOverlay />
         </WalkthroughProvider>,
       );
     });
     await flushPromises();
+    await waitMs(280);
 
     expect(
       renderer!.root.findAll(
@@ -159,45 +202,56 @@ describe('new-user walkthrough', () => {
 
     // Step 0 -> 1 (same Home screen)
     clickLabel('Next step');
+    await waitMs(260);
     expect(probeText()).toBe('true|1|home-next-move|10|demo:false');
 
     // Step 1 -> 2 (navigate to Workouts)
     clickLabel('Next step');
+    await waitMs(480);
     expect(mockRouter.navigate).toHaveBeenCalledWith('/(tabs)/workouts');
     expect(probeText()).toBe('true|2|workouts-templates|10|demo:false');
 
     // Steps 2 -> 3 -> 4 stay on Workouts
     clickLabel('Next step');
+    await waitMs(260);
     clickLabel('Next step');
+    await waitMs(260);
     expect(probeText()).toBe('true|4|workouts-all-templates|10|demo:false');
 
     // Step 4 -> 5 goes to Progress and enables demo heatmap
     clickLabel('Next step');
+    await waitMs(480);
     expect(mockRouter.navigate).toHaveBeenCalledWith('/(tabs)/progress');
     expect(probeText()).toBe('true|5|progress-muscle|10|demo:true');
 
     // Step 5 -> 6 goes to Profile and demo is off again
     clickLabel('Next step');
+    await waitMs(480);
     expect(mockRouter.navigate).toHaveBeenCalledWith('/(tabs)/profile');
     expect(probeText()).toBe('true|6|profile-header|10|demo:false');
 
     // Steps 6 -> 7 stays on Profile; BMI + Last 30 days share one combined step
     clickLabel('Next step');
+    await waitMs(260);
     expect(probeText()).toBe('true|7|profile-health|10|demo:false');
 
     // Step 7 -> 8 opens Settings
     clickLabel('Next step');
+    await waitMs(560);
     expect(mockRouter.push).toHaveBeenCalledWith('/settings');
     expect(probeText()).toBe('true|8|settings-theme-units|10|demo:false');
 
     // Back from Settings returns to Profile
     clickLabel('Previous step');
+    await waitMs(560);
     expect(mockRouter.back).toHaveBeenCalledTimes(1);
     expect(probeText()).toBe('true|7|profile-health|10|demo:false');
 
     // Forward again then Finish on the last step
     clickLabel('Next step');
+    await waitMs(560);
     clickLabel('Next step');
+    await waitMs(260);
     expect(probeText()).toBe('true|9|settings-data|10|demo:false');
     clickLabel('Finish tutorial');
 
@@ -209,19 +263,21 @@ describe('new-user walkthrough', () => {
     ).toHaveLength(0);
     expect(probeText()).toBe('false|0|none|10|demo:false');
     await expect(shouldShowWalkthrough()).resolves.toBe(false);
-  });
+  }, 15000);
 
   it('closes immediately from X and marks the tour seen', async () => {
     await markWalkthroughPending();
     act(() => {
       renderer = create(
         <WalkthroughProvider pathname="/home">
+          <MockTargets />
           <Probe />
           <WalkthroughOverlay />
         </WalkthroughProvider>,
       );
     });
     await flushPromises();
+    await waitMs(280);
     clickLabel('Close tutorial');
     expect(probeText()).toBe('false|0|none|10|demo:false');
     expect(mockRouter.replace).not.toHaveBeenCalled();

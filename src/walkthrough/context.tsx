@@ -21,6 +21,7 @@ const NAV_TARGET_BY_SCREEN: Partial<Record<WalkthroughStep['screen'], string>> =
   progress: 'nav-progress',
   profile: 'nav-profile',
 };
+const NAV_BAR_TARGET_ID = 'nav-bar';
 
 export interface WalkthroughRect {
   x: number;
@@ -39,6 +40,12 @@ interface WalkthroughSnapshot {
   targetRect: WalkthroughRect | null;
   /** Active bottom-tab icon rectangle (kept lit while the rest of the nav dims). */
   navRect: WalkthroughRect | null;
+  /** Measured bottom tab bar rectangle so the popup docks accurately on all sizes. */
+  navBarRect: WalkthroughRect | null;
+  /** True only once the spotlight is fully measured and stable, so nothing slides in view. */
+  overlayVisible: boolean;
+  /** True while an animated walkthrough scroll is running. */
+  scrolling: boolean;
 }
 
 interface WalkthroughActions {
@@ -46,6 +53,7 @@ interface WalkthroughActions {
   back: () => void;
   close: () => void;
   refreshTarget: () => void;
+  setScrolling: (scrolling: boolean) => void;
   registerTarget: (id: string, measure: TargetMeasure) => () => void;
   notifyTargetLayout: (id: string) => void;
 }
@@ -55,7 +63,14 @@ export interface WalkthroughContextValue extends WalkthroughSnapshot, Walkthroug
 interface WalkthroughStore {
   getSnapshot: () => WalkthroughSnapshot;
   subscribe: (listener: () => void) => () => void;
-  setSnapshot: (patch: Partial<Pick<WalkthroughSnapshot, 'active' | 'stepIndex' | 'targetRect' | 'navRect'>>) => void;
+  setSnapshot: (
+    patch: Partial<
+      Pick<
+        WalkthroughSnapshot,
+        'active' | 'stepIndex' | 'targetRect' | 'navRect' | 'navBarRect' | 'overlayVisible' | 'scrolling'
+      >
+    >,
+  ) => void;
 }
 
 function createWalkthroughStore(): WalkthroughStore {
@@ -66,6 +81,9 @@ function createWalkthroughStore(): WalkthroughStore {
     totalSteps: WALKTHROUGH_STEPS.length,
     targetRect: null,
     navRect: null,
+    navBarRect: null,
+    overlayVisible: false,
+    scrolling: false,
   };
   const listeners = new Set<() => void>();
 
@@ -82,11 +100,17 @@ function createWalkthroughStore(): WalkthroughStore {
       const nextIndex = patch.stepIndex ?? snapshot.stepIndex;
       const nextRect = patch.targetRect !== undefined ? patch.targetRect : snapshot.targetRect;
       const nextNavRect = patch.navRect !== undefined ? patch.navRect : snapshot.navRect;
+      const nextNavBarRect = patch.navBarRect !== undefined ? patch.navBarRect : snapshot.navBarRect;
+      const nextOverlayVisible = patch.overlayVisible ?? snapshot.overlayVisible;
+      const nextScrolling = patch.scrolling ?? snapshot.scrolling;
       if (
         nextActive === snapshot.active &&
         nextIndex === snapshot.stepIndex &&
         nextRect === snapshot.targetRect &&
-        nextNavRect === snapshot.navRect
+        nextNavRect === snapshot.navRect &&
+        nextNavBarRect === snapshot.navBarRect &&
+        nextOverlayVisible === snapshot.overlayVisible &&
+        nextScrolling === snapshot.scrolling
       ) {
         return;
       }
@@ -97,6 +121,9 @@ function createWalkthroughStore(): WalkthroughStore {
         totalSteps: WALKTHROUGH_STEPS.length,
         targetRect: nextRect,
         navRect: nextNavRect,
+        navBarRect: nextNavBarRect,
+        overlayVisible: nextOverlayVisible,
+        scrolling: nextScrolling,
       };
       listeners.forEach((listener) => listener());
     },
@@ -111,6 +138,9 @@ const fallbackSnapshot: WalkthroughSnapshot = {
   totalSteps: WALKTHROUGH_STEPS.length,
   targetRect: null,
   navRect: null,
+  navBarRect: null,
+  overlayVisible: false,
+  scrolling: false,
 };
 const fallbackStore: WalkthroughStore = {
   getSnapshot: () => fallbackSnapshot,
@@ -122,6 +152,7 @@ const fallbackActions: WalkthroughActions = {
   back: noop,
   close: noop,
   refreshTarget: noop,
+  setScrolling: noop,
   registerTarget: () => noop,
   notifyTargetLayout: noop,
 };
@@ -215,12 +246,60 @@ export function WalkthroughProvider({
   const checkSeqRef = useRef(0);
   const targetsRef = useRef<Map<string, TargetMeasure>>(new Map());
   const retryTimersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
+  const revealTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const measureHoldUntilRef = useRef(0);
 
   const clearRetries = useCallback(() => {
     for (const timer of retryTimersRef.current) clearTimeout(timer);
     retryTimersRef.current = [];
   }, []);
+
+  const clearRevealTimer = useCallback(() => {
+    if (revealTimerRef.current) {
+      clearTimeout(revealTimerRef.current);
+      revealTimerRef.current = null;
+    }
+  }, []);
+
+  // Reveal the overlay only once every spotlight rect is measured and stable,
+  // so the cutout never slides/appears partially in front of the user.
+  const scheduleReveal = useCallback(
+    (delay = 220) => {
+      clearRevealTimer();
+      revealTimerRef.current = setTimeout(() => {
+        revealTimerRef.current = null;
+        if (!activeRef.current) return;
+        const snap = store.getSnapshot();
+        if (snap.scrolling) return;
+        const step = WALKTHROUGH_STEPS[stepIndexRef.current];
+        if (!step) return;
+        const hasTarget = Boolean(
+          snap.targetRect && snap.targetRect.width > 4 && snap.targetRect.height > 4,
+        );
+        const navId = NAV_TARGET_BY_SCREEN[step.screen];
+        const hasNav = !navId || Boolean(snap.navRect && snap.navRect.width > 2 && snap.navRect.height > 2);
+        const hasNavBar = !navId || Boolean(snap.navBarRect && snap.navBarRect.height > 10);
+        if (hasTarget && hasNav && hasNavBar && !snap.overlayVisible) {
+          store.setSnapshot({ overlayVisible: true });
+        }
+      }, delay);
+    },
+    [clearRevealTimer, store],
+  );
+
+  const setScrolling = useCallback(
+    (scrolling: boolean) => {
+      if (store.getSnapshot().scrolling === scrolling) return;
+      if (scrolling) {
+        clearRevealTimer();
+        store.setSnapshot({ scrolling: true, overlayVisible: false });
+      } else {
+        store.setSnapshot({ scrolling: false });
+        scheduleReveal(110);
+      }
+    },
+    [clearRevealTimer, scheduleReveal, store],
+  );
 
   const measureTarget = useCallback(
     (id?: string) => {
@@ -246,41 +325,72 @@ export function WalkthroughProvider({
           ) {
             return;
           }
-          store.setSnapshot({ targetRect: rect });
+          store.setSnapshot({ targetRect: rect, overlayVisible: false });
+          scheduleReveal(220);
         });
       }
 
-      // Keep the active tab's navigation icon lit alongside the target.
+      // Keep the active tab's navigation icon + bar measured alongside the target.
       if (step) {
         const navId = NAV_TARGET_BY_SCREEN[step.screen];
         if (!navId) {
-          if (store.getSnapshot().navRect !== null) store.setSnapshot({ navRect: null });
+          const snap = store.getSnapshot();
+          if (snap.navRect !== null || snap.navBarRect !== null) {
+            store.setSnapshot({ navRect: null, navBarRect: null, overlayVisible: false });
+          }
           return;
         }
+
         const navMeasure = targetsRef.current.get(navId);
-        if (!navMeasure) return;
-        navMeasure((rect) => {
-          if (!activeRef.current) return;
-          const current = WALKTHROUGH_STEPS[stepIndexRef.current];
-          if (!current || current.screen !== step.screen) return;
-          const nextRect = rect && rect.width > 2 && rect.height > 2 ? rect : null;
-          const prev = store.getSnapshot().navRect;
-          if (prev === nextRect) return;
-          if (
-            prev &&
-            nextRect &&
-            Math.abs(prev.x - nextRect.x) < 0.5 &&
-            Math.abs(prev.y - nextRect.y) < 0.5 &&
-            Math.abs(prev.width - nextRect.width) < 0.5 &&
-            Math.abs(prev.height - nextRect.height) < 0.5
-          ) {
-            return;
-          }
-          store.setSnapshot({ navRect: nextRect });
-        });
+        if (navMeasure) {
+          navMeasure((rect) => {
+            if (!activeRef.current) return;
+            const current = WALKTHROUGH_STEPS[stepIndexRef.current];
+            if (!current || current.screen !== step.screen) return;
+            const nextRect = rect && rect.width > 2 && rect.height > 2 ? rect : null;
+            const prev = store.getSnapshot().navRect;
+            if (prev === nextRect) return;
+            if (
+              prev &&
+              nextRect &&
+              Math.abs(prev.x - nextRect.x) < 0.5 &&
+              Math.abs(prev.y - nextRect.y) < 0.5 &&
+              Math.abs(prev.width - nextRect.width) < 0.5 &&
+              Math.abs(prev.height - nextRect.height) < 0.5
+            ) {
+              return;
+            }
+            store.setSnapshot({ navRect: nextRect, overlayVisible: false });
+            scheduleReveal(220);
+          });
+        }
+
+        const navBarMeasure = targetsRef.current.get(NAV_BAR_TARGET_ID);
+        if (navBarMeasure) {
+          navBarMeasure((rect) => {
+            if (!activeRef.current) return;
+            const current = WALKTHROUGH_STEPS[stepIndexRef.current];
+            if (!current || current.screen !== step.screen) return;
+            const nextRect = rect && rect.width > 10 && rect.height > 10 ? rect : null;
+            const prev = store.getSnapshot().navBarRect;
+            if (prev === nextRect) return;
+            if (
+              prev &&
+              nextRect &&
+              Math.abs(prev.x - nextRect.x) < 0.5 &&
+              Math.abs(prev.y - nextRect.y) < 0.5 &&
+              Math.abs(prev.width - nextRect.width) < 0.5 &&
+              Math.abs(prev.height - nextRect.height) < 0.5
+            ) {
+              return;
+            }
+            store.setSnapshot({ navBarRect: nextRect, overlayVisible: false });
+            scheduleReveal(220);
+          });
+        }
       }
     },
-    [store],
+    [scheduleReveal, store],
   );
 
   const refreshTarget = useCallback(() => {
@@ -308,7 +418,7 @@ export function WalkthroughProvider({
     (targetId: string, startDelay = 0) => {
       clearRetries();
       measureHoldUntilRef.current = startDelay > 0 ? Date.now() + startDelay : 0;
-      const delays = [0, 70, 200, 450, 800, 1200];
+      const delays = [0, 80, 190, 330, 500, 680, 880, 1100, 1400];
       retryTimersRef.current = delays.map((ms) =>
         setTimeout(() => measureTarget(targetId), startDelay + ms),
       );
@@ -322,7 +432,16 @@ export function WalkthroughProvider({
     suppressedRef.current = true;
     measureHoldUntilRef.current = 0;
     clearRetries();
-    store.setSnapshot({ active: false, stepIndex: 0, targetRect: null, navRect: null });
+    clearRevealTimer();
+    store.setSnapshot({
+      active: false,
+      stepIndex: 0,
+      targetRect: null,
+      navRect: null,
+      navBarRect: null,
+      overlayVisible: false,
+      scrolling: false,
+    });
     markWalkthroughSeen().catch(() => {});
     if (returnHome) {
       const nav = router as typeof router & { dismissTo?: (href: never) => void };
@@ -334,7 +453,7 @@ export function WalkthroughProvider({
         router.replace('/(tabs)/home' as never);
       }
     }
-  }, [clearRetries, router, store]);
+  }, [clearRetries, clearRevealTimer, router, store]);
 
   const close = useCallback(() => {
     if (!activeRef.current) return;
@@ -348,10 +467,13 @@ export function WalkthroughProvider({
       const next = WALKTHROUGH_STEPS[clamped];
       const screenChanged = Boolean(previous && previous.screen !== next.screen);
       stepIndexRef.current = clamped;
+      clearRevealTimer();
       store.setSnapshot({
         stepIndex: clamped,
         targetRect: null,
-        ...(screenChanged ? { navRect: null } : {}),
+        overlayVisible: false,
+        scrolling: false,
+        ...(screenChanged ? { navRect: null, navBarRect: null } : {}),
       });
       clearRetries();
       // Let the screen transition animation play before measuring/highlighting.
@@ -372,7 +494,7 @@ export function WalkthroughProvider({
         router.navigate(next.route as never);
       }
     },
-    [clearRetries, router, scheduleMeasure, store],
+    [clearRetries, clearRevealTimer, router, scheduleMeasure, store],
   );
 
   const next = useCallback(() => {
@@ -412,7 +534,15 @@ export function WalkthroughProvider({
         if (!show || suppressedRef.current || activeRef.current) return;
         activeRef.current = true;
         stepIndexRef.current = 0;
-        store.setSnapshot({ active: true, stepIndex: 0, targetRect: null, navRect: null });
+        store.setSnapshot({
+          active: true,
+          stepIndex: 0,
+          targetRect: null,
+          navRect: null,
+          navBarRect: null,
+          overlayVisible: false,
+          scrolling: false,
+        });
         scheduleMeasure(WALKTHROUGH_STEPS[0].targetId);
       })
       .catch(() => {
@@ -429,9 +559,10 @@ export function WalkthroughProvider({
   useEffect(
     () => () => {
       clearRetries();
+      clearRevealTimer();
       activeRef.current = false;
     },
-    [clearRetries],
+    [clearRetries, clearRevealTimer],
   );
 
   const actions = useMemo<WalkthroughActions>(
@@ -440,10 +571,11 @@ export function WalkthroughProvider({
       back,
       close,
       refreshTarget,
+      setScrolling,
       registerTarget,
       notifyTargetLayout,
     }),
-    [next, back, close, refreshTarget, registerTarget, notifyTargetLayout],
+    [next, back, close, refreshTarget, setScrolling, registerTarget, notifyTargetLayout],
   );
 
   return (

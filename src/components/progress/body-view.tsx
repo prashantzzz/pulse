@@ -206,31 +206,39 @@ export function BodyView({
             height={280}
             gender={profile?.gender ?? 'male'}
           />
-          {showDemoHeatmap && selMuscle ? (
-            <View style={styles.demoDetail} pointerEvents="none">
-              <Row align="space-between">
-                <T variant="smallSemi" accent numberOfLines={1} style={{ flex: 1 }}>
-                  {displayTitle}
-                </T>
-                <View style={[progressStyles.deltaBadge, { backgroundColor: efficiencyBg, borderRadius: radius.pill }]}>
-                  <T variant="micro" style={{ color: efficiencyColor, fontWeight: '700' }}>
-                    {shownSets === 0
-                      ? 'No sets'
-                      : efficiency.level === 3
-                        ? 'Higher volume'
-                        : efficiency.level === 2
-                          ? 'Moderate volume'
-                          : 'Lower volume'}
+          {showDemoHeatmap ? (
+            <View style={[styles.demoDetail, { height: 88, justifyContent: 'center' }]} pointerEvents="none">
+              {selMuscle ? (
+                <>
+                  <Row align="space-between">
+                    <T variant="smallSemi" accent numberOfLines={1} style={{ flex: 1 }}>
+                      {displayTitle}
+                    </T>
+                    <View style={[progressStyles.deltaBadge, { backgroundColor: efficiencyBg, borderRadius: radius.pill }]}>
+                      <T variant="micro" style={{ color: efficiencyColor, fontWeight: '700' }}>
+                        {shownSets === 0
+                          ? 'No sets'
+                          : efficiency.level === 3
+                            ? 'Higher volume'
+                            : efficiency.level === 2
+                              ? 'Moderate volume'
+                              : 'Lower volume'}
+                      </T>
+                    </View>
+                  </Row>
+                  <T variant="micro" dim style={{ marginTop: 4 }}>
+                    {shownSets} set credits · {Math.round(toUserVolume(shownVolume, weightUnit)).toLocaleString()}{' '}
+                    {weightUnit} load · {shownWeekly.toFixed(1)} avg sets/wk
                   </T>
-                </View>
-              </Row>
-              <T variant="micro" dim style={{ marginTop: 4 }}>
-                {shownSets} set credits · {Math.round(toUserVolume(shownVolume, weightUnit)).toLocaleString()}{' '}
-                {weightUnit} load · {shownWeekly.toFixed(1)} avg sets/wk
-              </T>
-              <T variant="micro" accent style={{ marginTop: 4 }}>
-                Tutorial preview - tap another muscle or Next to continue
-              </T>
+                  <T variant="micro" accent style={{ marginTop: 4 }}>
+                    Tutorial preview - tap another muscle or Next to continue
+                  </T>
+                </>
+              ) : (
+                <T variant="micro" dim center>
+                  Tap a highlighted muscle to preview its stats
+                </T>
+              )}
             </View>
           ) : null}
         </View>

@@ -83,7 +83,7 @@ export function useWalkthroughScroll(
 ) {
   const step = useWalkthroughStepForIds(stepIds);
   const targetRect = useWalkthroughRectForStep(step?.id ?? null);
-  const { refreshTarget } = useWalkthroughActions();
+  const { refreshTarget, setScrolling } = useWalkthroughActions();
   const offsetRef = useRef(0);
   const lastKeyRef = useRef('');
   const animationRef = useRef<{ cancel: () => void } | null>(null);
@@ -131,6 +131,7 @@ export function useWalkthroughScroll(
     if (distance < 1) return;
 
     cancelAnimation();
+    setScrolling(true);
     // Smooth eased scroll animation (works consistently on native and web).
     const duration = Math.round(Math.min(560, Math.max(300, 300 + Math.min(240, distance * 0.45))));
     const startedAt = { value: -1 };
@@ -151,7 +152,11 @@ export function useWalkthroughScroll(
         refreshTimerRef.current = setTimeout(() => {
           refreshTimerRef.current = null;
           refreshTarget();
-        }, 70);
+          refreshTimerRef.current = setTimeout(() => {
+            refreshTimerRef.current = null;
+            setScrolling(false);
+          }, 140);
+        }, 60);
       }
     };
 
@@ -162,10 +167,16 @@ export function useWalkthroughScroll(
         if (raf) cancelAnimationFrame(raf);
       },
     };
-  }, [step, targetRect, refreshTarget, scrollRef, topMargin, bottomMargin, cancelAnimation]);
+  }, [step, targetRect, refreshTarget, scrollRef, topMargin, bottomMargin, cancelAnimation, setScrolling]);
 
   // Cancel in-flight scrolling when the step changes or the screen unmounts.
-  useEffect(() => () => cancelAnimation(), [step?.id, cancelAnimation]);
+  useEffect(
+    () => () => {
+      cancelAnimation();
+      setScrolling(false);
+    },
+    [step?.id, cancelAnimation, setScrolling],
+  );
 
   return {
     onScroll: (event: { nativeEvent: { contentOffset: { y: number } } }) => {

@@ -24,10 +24,10 @@ interface Hole {
 }
 
 function clampHole(rect: WalkthroughRect, winW: number, winH: number, pad = 6): Hole {
-  const x = Math.max(0, rect.x - pad);
-  const y = Math.max(0, rect.y - pad);
-  const right = Math.min(winW, rect.x + rect.width + pad);
-  const bottom = Math.min(winH, rect.y + rect.height + pad);
+  const x = Math.max(0, Math.floor(rect.x - pad));
+  const y = Math.max(0, Math.floor(rect.y - pad));
+  const right = Math.min(Math.ceil(winW), Math.ceil(rect.x + rect.width + pad));
+  const bottom = Math.min(Math.ceil(winH), Math.ceil(rect.y + rect.height + pad));
   return {
     x,
     y,
@@ -100,6 +100,8 @@ export function WalkthroughOverlay() {
     totalSteps,
     targetRect,
     navRect,
+    navBarRect,
+    overlayVisible,
     next,
     back,
     close,
@@ -124,11 +126,17 @@ export function WalkthroughOverlay() {
     refreshTarget();
   }, [active, winW, winH, refreshTarget]);
 
-  if (!active || !step) return null;
+  // Render the whole overlay only once every spotlight rect is measured and
+  // stable. This keeps the cutout pre-rendered instead of appearing/sliding
+  // across the highlighted section during transitions or scrolls.
+  if (!active || !step || !overlayVisible) return null;
 
   const isTabScreen = step.screen !== 'settings';
   const needsNavHole = isTabScreen;
-  const bottomReserve = insets.bottom + (isTabScreen ? 96 : 16);
+  const navBarTop = navBarRect ? navBarRect.y : winH - (insets.bottom + 96);
+  const bottomReserve = isTabScreen
+    ? Math.max(insets.bottom + 16, winH - navBarTop + 14)
+    : insets.bottom + 16;
   const cardWidth = Math.min(winW - 32, 360);
   const popupLeft = Math.max(16, (winW - cardWidth) / 2);
 

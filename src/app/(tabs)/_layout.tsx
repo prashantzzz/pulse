@@ -74,7 +74,8 @@ function PulseTabBar({
   }, [segments, state?.index, state?.routeNames, router]);
 
   return (
-    <View
+    <WalkthroughTarget
+      id="nav-bar"
       style={[
         styles.bar,
         {
@@ -132,7 +133,7 @@ function PulseTabBar({
           </Pressable>
         );
       })}
-    </View>
+    </WalkthroughTarget>
   );
 }
 
