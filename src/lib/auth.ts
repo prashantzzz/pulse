@@ -28,6 +28,9 @@ export type { ProfileRow };
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
+/** Minimum password length enforced by the client (mirror in Supabase Auth settings). */
+export const MIN_PASSWORD_LENGTH = 8;
+
 /** Deep-link scheme declared in app.json (`expo.scheme`). */
 export const APP_URL_SCHEME = 'nextrep';
 
@@ -113,12 +116,19 @@ export function withAuthTimeout<T>(
   timeoutMs = 15000,
   timeoutMessage = 'Connection timed out. Please check your internet connection and try again.'
 ): Promise<T> {
-  return Promise.race([
-    promise,
-    new Promise<never>((_, reject) =>
-      setTimeout(() => reject(new Error(timeoutMessage)), timeoutMs)
-    ),
-  ]);
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(timeoutMessage)), timeoutMs);
+    promise.then(
+      (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      (err) => {
+        clearTimeout(timer);
+        reject(err);
+      },
+    );
+  });
 }
 
 /**
@@ -138,7 +148,7 @@ export function formatAuthError(error: unknown): string {
     return 'An account with this email already exists.';
   }
   if (lower.includes('password should be at least') || lower.includes('password is too short')) {
-    return 'Password must be at least 6 characters.';
+    return `Password must be at least ${MIN_PASSWORD_LENGTH} characters.`;
   }
   if (lower.includes('email not confirmed')) {
     return 'Please confirm your email first. Tap the link we sent to your inbox, then sign in.';
@@ -281,7 +291,8 @@ export async function signUpWithEmail(email: string, password: string, displayNa
         options: {
           emailRedirectTo: getAuthRedirectUrl('auth/callback'),
           data: {
-            display_name: displayName?.trim() || cleanEmail.split('@')[0],
+            display_name:
+              (displayName?.trim() || cleanEmail.split('@')[0]).slice(0, 50) || 'Athlete',
           },
         },
       });
@@ -534,8 +545,14 @@ export async function syncGoogleProfile(user: User): Promise<ProfileRow | null> 
     }
 
     const metadata = user.user_metadata ?? {};
-    const displayName = metadata.full_name ?? metadata.name ?? metadata.display_name ?? user.email?.split('@')[0] ?? 'Athlete';
-    const avatarUrl = metadata.avatar_url ?? metadata.picture ?? null;
+    const displayName = String(
+      metadata.full_name ?? metadata.name ?? metadata.display_name ?? user.email?.split('@')[0] ?? 'Athlete',
+    ).trim().slice(0, 50) || 'Athlete';
+    const rawAvatar = metadata.avatar_url ?? metadata.picture ?? null;
+    const avatarUrl =
+      typeof rawAvatar === 'string' && /^https?:\/\//i.test(rawAvatar)
+        ? rawAvatar.slice(0, 2048)
+        : null;
 
     return await upsertProfile(user.id, {
       name: displayName,

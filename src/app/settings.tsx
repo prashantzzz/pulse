@@ -10,7 +10,7 @@ import { AccentPreview } from '../components/accent-preview';
 import { T } from '../components/Text';
 import { BottomSheet, toast } from '../components/misc';
 import { Card, Icon, Row, Screen, ScreenHeader, Toggle } from '../components/ui';
-import { parseWorkoutsCsv, workoutsToCsv, type CsvImportResult } from '../lib/csv';
+import { CSV_MAX_BYTES, csvFileTooLargeMessage, parseWorkoutsCsv, workoutsToCsv, type CsvImportResult } from '../lib/csv';
 import { isSupabaseConfigured } from '../lib/supabase';
 import { useAuth } from '../store/useAuth';
 import { usePulse } from '../store/useStore';
@@ -144,7 +144,19 @@ export default function SettingsScreen() {
           copyToCacheDirectory: true,
         });
         if (res.canceled || !res.assets?.length) return;
-        const text = await FileSystem.readAsStringAsync(res.assets[0].uri);
+        const asset = res.assets[0];
+        let size = typeof asset.size === 'number' ? asset.size : undefined;
+        if (size === undefined) {
+          const info = await FileSystem.getInfoAsync(asset.uri).catch(() => null);
+          if (info && info.exists && typeof (info as { size?: number }).size === 'number') {
+            size = (info as { size?: number }).size;
+          }
+        }
+        if (typeof size === 'number' && size > CSV_MAX_BYTES) {
+          toast(csvFileTooLargeMessage());
+          return;
+        }
+        const text = await FileSystem.readAsStringAsync(asset.uri);
         handleImported(text);
       }
     } catch {
@@ -495,10 +507,14 @@ export default function SettingsScreen() {
           onChange={(e) => {
             const file = e.target.files?.[0];
             if (file) {
-              file
-                .text()
-                .then((text) => handleImported(text))
-                .catch(() => toast('Could not read that file'));
+              if (file.size > CSV_MAX_BYTES) {
+                toast(csvFileTooLargeMessage());
+              } else {
+                file
+                  .text()
+                  .then((text) => handleImported(text))
+                  .catch(() => toast('Could not read that file'));
+              }
             }
             e.target.value = '';
           }}
@@ -568,11 +584,12 @@ export default function SettingsScreen() {
           onChangeText={setNameDraft}
           placeholder="Your name"
           placeholderTextColor={colors.textMuted}
+          maxLength={50}
           style={styles.nameInput}
         />
         <Pressable
           onPress={() => {
-            const updatedName = nameDraft.trim() || 'Athlete';
+            const updatedName = nameDraft.trim().slice(0, 50) || 'Athlete';
             setProfile({ name: updatedName });
             setEditName(false);
             toast('Profile updated');

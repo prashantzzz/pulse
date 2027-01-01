@@ -15,6 +15,22 @@ import type { Database } from './database.types';
 
 const SUPABASE_URL = process.env.EXPO_PUBLIC_SUPABASE_URL ?? '';
 const SUPABASE_ANON_KEY = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY ?? '';
+const REQUEST_TIMEOUT_MS = 20_000;
+
+/**
+ * Bound all Supabase network calls so a stalled connection/queue cannot hang
+ * sync or auth flows indefinitely.
+ */
+async function fetchWithTimeout(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+  if (init?.signal) return fetch(input, init);
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  try {
+    return await fetch(input, { ...init, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 /**
  * Type-safe Supabase client configured with AsyncStorage persistence.
@@ -23,6 +39,7 @@ export const supabase = createClient<Database>(
   SUPABASE_URL || 'https://placeholder.supabase.co',
   SUPABASE_ANON_KEY || 'placeholder-key',
   {
+    global: { fetch: fetchWithTimeout },
     auth: {
       storage: AsyncStorage,
       autoRefreshToken: true,

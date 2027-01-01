@@ -26,17 +26,16 @@ if (fs.existsSync(indexHtml)) {
   console.log('✓ Copied dist/index.html -> dist/404.html');
 }
 
-// 2. Generate dist/vercel.json with SPA rewrites
+// 2. Generate dist/vercel.json with SPA rewrites + security headers copied from root config
+const rootVercelConfig = JSON.parse(fs.readFileSync(vercelJson, 'utf8'));
 const distVercelConfig = {
   cleanUrls: true,
   trailingSlash: false,
-  rewrites: [
+  headers: rootVercelConfig.headers ?? [],
+  rewrites: rootVercelConfig.rewrites ?? [
     { source: '/privacy', destination: '/privacy.html' },
-    { source: '/privacy/', destination: '/privacy.html' },
     { source: '/terms', destination: '/terms.html' },
-    { source: '/terms/', destination: '/terms.html' },
     { source: '/delete-account', destination: '/delete-account.html' },
-    { source: '/delete-account/', destination: '/delete-account.html' },
     { source: '/((?!assets|_expo|favicon.ico|metadata.json|privacy|terms|delete-account).*)', destination: '/index.html' },
   ],
 };

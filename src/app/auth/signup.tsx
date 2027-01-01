@@ -20,7 +20,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { toast } from '../../components/misc';
 import { T } from '../../components/Text';
 import { Button, Icon } from '../../components/ui';
-import { formatAuthError, isValidEmail, resendConfirmationEmail, signUpWithEmail, signInWithGoogle } from '../../lib/auth';
+import { MIN_PASSWORD_LENGTH, formatAuthError, isValidEmail, resendConfirmationEmail, signUpWithEmail, signInWithGoogle } from '../../lib/auth';
 import { accentTint, colors, layout, radius, spacing, useAccent } from '../../theme';
 
 export default function SignupScreen() {
@@ -96,8 +96,8 @@ export default function SignupScreen() {
       setErrorMessage('Please enter a password.');
       return;
     }
-    if (password.length < 6) {
-      setErrorMessage('Password must be at least 6 characters.');
+    if (password.length < MIN_PASSWORD_LENGTH) {
+      setErrorMessage(`Password must be at least ${MIN_PASSWORD_LENGTH} characters.`);
       return;
     }
     if (password !== confirmPassword) {
@@ -300,6 +300,7 @@ export default function SignupScreen() {
                   keyboardType="email-address"
                   autoCapitalize="none"
                   autoCorrect={false}
+                  maxLength={254}
                   style={styles.input}
                 />
               </View>
@@ -317,10 +318,11 @@ export default function SignupScreen() {
                     setPassword(text);
                     if (errorMessage) setErrorMessage(null);
                   }}
-                  placeholder="At least 6 characters"
+                  placeholder="At least 8 characters"
                   placeholderTextColor={colors.textMuted}
                   secureTextEntry={!showPassword}
                   autoCapitalize="none"
+                  maxLength={128}
                   style={styles.input}
                 />
                 <Pressable onPress={() => setShowPassword(!showPassword)} hitSlop={10} style={{ padding: 4 }}>
@@ -345,6 +347,7 @@ export default function SignupScreen() {
                   placeholderTextColor={colors.textMuted}
                   secureTextEntry={!showPassword}
                   autoCapitalize="none"
+                  maxLength={128}
                   style={styles.input}
                 />
               </View>

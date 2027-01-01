@@ -48,7 +48,7 @@ describe('Auth Helpers', () => {
         ['Invalid login credentials', 'Invalid email or password.'],
         ['invalid_grant: error verifying credentials', 'Invalid email or password.'],
         ['User already registered', 'An account with this email already exists.'],
-        ['Password should be at least 6 characters', 'Password must be at least 6 characters.'],
+        ['Password should be at least 6 characters', 'Password must be at least 8 characters.'],
         [
           'Email not confirmed',
           'Please confirm your email first. Tap the link we sent to your inbox, then sign in.',

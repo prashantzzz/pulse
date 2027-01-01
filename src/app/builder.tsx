@@ -401,6 +401,7 @@ export default function BuilderScreen() {
               onChangeText={setTitle}
               placeholder={plan ? plan.title : 'e.g. Upper Body Power'}
               placeholderTextColor={colors.textMuted}
+              maxLength={120}
               style={styles.nameInput}
             />
           </View>

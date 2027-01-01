@@ -40,19 +40,55 @@ export interface CloudChallenge {
 }
 
 export const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const ALLOWED_CHALLENGE_TYPES = new Set([
+  'most_workouts',
+  'longest_streak',
+  'strength_improvement',
+  'goal_completion',
+]);
+
+function cleanInviteText(value: unknown, maxLen: number): string {
+  if (typeof value !== 'string') return '';
+  return value.replace(/[<>"'`\x00-\x1F\x7F]/g, '').trim().slice(0, maxLen);
+}
+
+function sanitizePendingInvite(invite: Partial<PendingInvite> | null | undefined): PendingInvite | null {
+  if (!invite || !UUID_PATTERN.test(String(invite.fromUserId ?? ''))) return null;
+  const challengeId =
+    typeof invite.challengeId === 'string' && UUID_PATTERN.test(invite.challengeId)
+      ? invite.challengeId
+      : undefined;
+  const challengeType =
+    typeof invite.challengeType === 'string' && ALLOWED_CHALLENGE_TYPES.has(invite.challengeType)
+      ? invite.challengeType
+      : undefined;
+  const challengeTitle = cleanInviteText(invite.challengeTitle, 200) || undefined;
+  const timestamp =
+    typeof invite.timestamp === 'number' && Number.isFinite(invite.timestamp)
+      ? invite.timestamp
+      : Date.now();
+  return {
+    fromUserId: String(invite.fromUserId),
+    fromName: cleanInviteText(invite.fromName, 50) || 'A friend',
+    challengeTitle,
+    challengeType,
+    challengeId,
+    timestamp,
+  };
+}
 
 /**
  * Persist an incoming invite (e.g. from SMS / deep link) so it survives login/onboarding.
- * SECURITY: validates that fromUserId is a proper UUID before persisting.
+ * SECURITY: validates and sanitizes every field before persisting.
  */
 export async function savePendingInvite(invite: PendingInvite): Promise<void> {
-  // Validate the fromUserId is a real UUID — prevents injection of arbitrary IDs
-  if (!UUID_PATTERN.test(invite.fromUserId)) {
-    console.warn('[Security] savePendingInvite: rejected invite with invalid fromUserId:', invite.fromUserId);
+  const safe = sanitizePendingInvite(invite);
+  if (!safe) {
+    console.warn('[Security] savePendingInvite: rejected invite with invalid fromUserId.');
     return;
   }
   try {
-    await AsyncStorage.setItem(PENDING_INVITE_KEY, JSON.stringify(invite));
+    await AsyncStorage.setItem(PENDING_INVITE_KEY, JSON.stringify(safe));
   } catch (e) {
     console.warn('Failed to save pending invite:', e);
   }
@@ -65,10 +101,15 @@ export async function getPendingInvite(): Promise<PendingInvite | null> {
   try {
     const raw = await AsyncStorage.getItem(PENDING_INVITE_KEY);
     if (!raw) return null;
-    const invite: PendingInvite = JSON.parse(raw);
+    const parsed = JSON.parse(raw) as Partial<PendingInvite>;
+    const invite = sanitizePendingInvite(parsed);
+    if (!invite) {
+      await AsyncStorage.removeItem(PENDING_INVITE_KEY);
+      return null;
+    }
     // Expire invites older than 7 days
     const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
-    if (invite.timestamp && Date.now() - invite.timestamp > SEVEN_DAYS_MS) {
+    if (Date.now() - invite.timestamp > SEVEN_DAYS_MS) {
       await AsyncStorage.removeItem(PENDING_INVITE_KEY);
       return null;
     }
@@ -132,17 +173,21 @@ export async function createCloudChallenge({
   type?: string;
   durationDays?: number;
 }): Promise<string | null> {
-  if (!isSupabaseConfigured || !creatorId) return null;
+  if (!isSupabaseConfigured || !UUID_PATTERN.test(creatorId)) return null;
+  const safeTitle = cleanInviteText(title, 200);
+  if (!safeTitle) return null;
+  const safeType = ALLOWED_CHALLENGE_TYPES.has(type) ? type : 'most_workouts';
+  const safeDays = Math.min(365, Math.max(1, Number.isFinite(durationDays) ? Math.round(durationDays) : 7));
 
   try {
     const now = new Date();
-    const endsAt = new Date(now.getTime() + durationDays * 24 * 60 * 60 * 1000);
+    const endsAt = new Date(now.getTime() + safeDays * 24 * 60 * 60 * 1000);
 
     const { data: challengeRow, error: cErr } = await (supabase.from('challenges') as any)
       .insert({
         creator_id: creatorId,
-        title,
-        type,
+        title: safeTitle,
+        type: safeType,
         starts_at: now.toISOString(),
         ends_at: endsAt.toISOString(),
         status: 'active',
@@ -172,7 +217,11 @@ export async function createCloudChallenge({
  * Accept / Join a cloud challenge.
  */
 export async function joinCloudChallenge(challengeId: string, userId: string): Promise<boolean> {
-  if (!isSupabaseConfigured || !challengeId || !userId) return false;
+  if (
+    !isSupabaseConfigured ||
+    !UUID_PATTERN.test(challengeId) ||
+    !UUID_PATTERN.test(userId)
+  ) return false;
 
   try {
     const { error } = await (supabase.from('challenge_participants') as any).upsert({
@@ -191,7 +240,12 @@ export async function joinCloudChallenge(challengeId: string, userId: string): P
  * Connect two users as friends in Supabase.
  */
 export async function addFriendConnection(userId: string, targetFriendId: string): Promise<boolean> {
-  if (!isSupabaseConfigured || !userId || !targetFriendId || userId === targetFriendId) return false;
+  if (
+    !isSupabaseConfigured ||
+    !UUID_PATTERN.test(userId) ||
+    !UUID_PATTERN.test(targetFriendId) ||
+    userId === targetFriendId
+  ) return false;
 
   try {
     // Check if friendship already exists
@@ -226,7 +280,7 @@ export async function addFriendConnection(userId: string, targetFriendId: string
  * Fetch friends list and their weekly stats from Supabase.
  */
 export async function fetchCloudFriends(userId: string): Promise<Friend[]> {
-  if (!isSupabaseConfigured || !userId) return [];
+  if (!isSupabaseConfigured || !UUID_PATTERN.test(userId)) return [];
 
   try {
     // 1. Fetch friendships where user is requester or addressee

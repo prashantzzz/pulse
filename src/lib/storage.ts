@@ -3,6 +3,10 @@ import { manipulateAsync, SaveFormat } from 'expo-image-manipulator';
 import { Platform } from 'react-native';
 import { isSupabaseConfigured, supabase } from './supabase';
 
+/** Matches the 2 MB storage bucket limit enforced in Supabase migrations. */
+export const AVATAR_MAX_BYTES = 2 * 1024 * 1024;
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 /**
  * Zero-dependency base64 to Uint8Array decoder for cross-platform binary uploads.
  */
@@ -110,12 +114,21 @@ export async function pickAndCropAvatar(): Promise<PickedImageResult | null> {
  * Falls back to localUri if Supabase is offline or not configured.
  */
 export async function uploadAvatarImage(userId: string, image: PickedImageResult): Promise<string> {
-  if (!isSupabaseConfigured || !userId || !image.base64) {
+  if (!isSupabaseConfigured || !UUID_RE.test(userId) || !image.base64) {
     return image.localUri;
   }
 
   try {
+    // Reject oversized payloads before decoding/uploading (DoS/bandwidth guard).
+    if (image.base64.length > Math.ceil((AVATAR_MAX_BYTES * 4) / 3) + 16) {
+      console.warn('Avatar upload skipped: image exceeds size limit.');
+      return image.localUri;
+    }
     const fileBytes = base64ToUint8Array(image.base64);
+    if (fileBytes.byteLength > AVATAR_MAX_BYTES) {
+      console.warn('Avatar upload skipped: image exceeds size limit.');
+      return image.localUri;
+    }
     const fileName = `${userId}.jpg`;
 
     const { error: uploadError } = await supabase.storage
@@ -148,7 +161,7 @@ export async function uploadAvatarImage(userId: string, image: PickedImageResult
  * Remove avatar file from Supabase storage if present.
  */
 export async function removeAvatarImage(userId: string): Promise<boolean> {
-  if (!isSupabaseConfigured || !userId) return true;
+  if (!isSupabaseConfigured || !UUID_RE.test(userId)) return true;
 
   try {
     const fileName = `${userId}.jpg`;

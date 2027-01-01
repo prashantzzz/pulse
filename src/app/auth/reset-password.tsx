@@ -15,7 +15,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { toast } from '../../components/misc';
 import { T } from '../../components/Text';
 import { Button, Icon } from '../../components/ui';
-import { formatAuthError, updatePassword } from '../../lib/auth';
+import { MIN_PASSWORD_LENGTH, formatAuthError, updatePassword } from '../../lib/auth';
 import { accentTint, colors, gradients, layout, radius, spacing, useAccent } from '../../theme';
 
 export default function ResetPasswordScreen() {
@@ -47,8 +47,8 @@ export default function ResetPasswordScreen() {
       setErrorMessage('Please enter a new password.');
       return;
     }
-    if (password.length < 6) {
-      setErrorMessage('Password must be at least 6 characters.');
+    if (password.length < MIN_PASSWORD_LENGTH) {
+      setErrorMessage(`Password must be at least ${MIN_PASSWORD_LENGTH} characters.`);
       return;
     }
     if (password !== confirmPassword) {
@@ -127,10 +127,11 @@ export default function ResetPasswordScreen() {
                     setPassword(text);
                     if (errorMessage) setErrorMessage(null);
                   }}
-                  placeholder="At least 6 characters"
+                  placeholder="At least 8 characters"
                   placeholderTextColor={colors.textMuted}
                   secureTextEntry={!showPassword}
                   autoCapitalize="none"
+                  maxLength={128}
                   style={styles.input}
                 />
                 <Pressable onPress={() => setShowPassword(!showPassword)} hitSlop={10} style={{ padding: 4 }}>
@@ -155,6 +156,7 @@ export default function ResetPasswordScreen() {
                   placeholderTextColor={colors.textMuted}
                   secureTextEntry={!showPassword}
                   autoCapitalize="none"
+                  maxLength={128}
                   style={styles.input}
                 />
               </View>

@@ -547,6 +547,8 @@ export async function syncUserDataFromCloud(userId: string): Promise<boolean> {
  */
 
 const OFFLINE_QUEUE_KEY = '@nextrep_offline_sync_queue';
+/** Hard cap so repeated failed syncs can never grow local storage without bound. */
+const MAX_OFFLINE_QUEUE = 500;
 
 export type OfflineMutation =
   | { type: 'upsert_workout'; userId: string; workout: Workout; timestamp: number }
@@ -561,7 +563,9 @@ export type OfflineMutation =
 async function getOfflineQueue(): Promise<OfflineMutation[]> {
   try {
     const raw = await AsyncStorage.getItem(OFFLINE_QUEUE_KEY);
-    return raw ? JSON.parse(raw) : [];
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as OfflineMutation[]) : [];
   } catch {
     return [];
   }
@@ -607,10 +611,36 @@ export async function enqueueOfflineMutation(mutation: OfflineMutation): Promise
             item.planId === mutation.planId
           ),
       );
+    } else if (mutation.type === 'upsert_workout') {
+      // Coalesce repeated failed saves of the same workout.
+      nextQueue = queue.filter(
+        (item) =>
+          !(
+            item.type === 'upsert_workout' &&
+            item.userId === mutation.userId &&
+            item.workout.id === mutation.workout.id
+          ),
+      );
+    } else if (mutation.type === 'upsert_measurement') {
+      nextQueue = queue.filter(
+        (item) =>
+          !(
+            item.type === 'upsert_measurement' &&
+            item.userId === mutation.userId &&
+            item.measurement.id === mutation.measurement.id
+          ),
+      );
+    } else if (mutation.type === 'upsert_profile') {
+      nextQueue = queue.filter(
+        (item) => !(item.type === 'upsert_profile' && item.userId === mutation.userId),
+      );
     } else {
       nextQueue = queue;
     }
     nextQueue.push(mutation);
+    if (nextQueue.length > MAX_OFFLINE_QUEUE) {
+      nextQueue = nextQueue.slice(nextQueue.length - MAX_OFFLINE_QUEUE);
+    }
     await saveOfflineQueue(nextQueue);
   });
   queueWriteChain = write.catch(() => {});

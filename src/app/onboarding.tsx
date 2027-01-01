@@ -156,7 +156,7 @@ export default function OnboardingScreen() {
   };
 
   const defaultProfile = (): UserProfile => ({
-    name: name.trim() || 'Athlete',
+    name: name.trim().slice(0, 50) || 'Athlete',
     gender: gender ?? undefined,
     goal: goals.length ? goals : ['Build Muscle'],
     experience: experience ?? 'Beginner',
@@ -496,6 +496,7 @@ export default function OnboardingScreen() {
                 onChangeText={setName}
                 placeholder="Your name"
                 placeholderTextColor={colors.textMuted}
+                maxLength={50}
                 style={styles.input}
                 autoFocus
               />

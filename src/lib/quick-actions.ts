@@ -70,7 +70,13 @@ export async function setupQuickActions(): Promise<void> {
 export function getRouteForQuickAction(action: QuickActions.Action | null | undefined): string | null {
   if (!action) return null;
   const href = action.params?.href;
-  if (typeof href === 'string' && href.startsWith('/') && !href.startsWith('//')) {
+  if (
+    typeof href === 'string' &&
+    href.startsWith('/') &&
+    !href.startsWith('//') &&
+    !href.includes('..') &&
+    !href.includes('://')
+  ) {
     return href;
   }
   return SHORTCUT_ROUTES.get(action.id) ?? null;

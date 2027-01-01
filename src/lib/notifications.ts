@@ -22,8 +22,19 @@ export const ACTIVE_WORKOUT_RESTING_CATEGORY = 'active-workout-resting-category'
 export function resolveNotificationRoute(
   data?: { url?: string; workoutId?: string } | null,
 ): string | null {
-  if (data?.workoutId) return `/workout/${data.workoutId}`;
-  if (data?.url) return data.url;
+  if (data?.workoutId && /^[A-Za-z0-9_-]{1,100}$/.test(data.workoutId)) {
+    return `/workout/${data.workoutId}`;
+  }
+  const url = data?.url;
+  if (
+    typeof url === 'string' &&
+    url.startsWith('/') &&
+    !url.startsWith('//') &&
+    !url.includes('..') &&
+    !url.includes('://')
+  ) {
+    return url;
+  }
   return null;
 }
 

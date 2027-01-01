@@ -64,7 +64,11 @@ export function parseCsvDate(raw: string): string | null {
 }
 
 function csvEscape(v: string | number | null | undefined): string {
-  const s = v === null || v === undefined ? '' : String(v);
+  let s = v === null || v === undefined ? '' : String(v);
+  // Spreadsheet formula injection protection for exported CSV cells.
+  if (typeof v === 'string' && /^[=+\-@\t\r]/.test(s)) {
+    s = `'${s}`;
+  }
   if (/[",\n\r]/.test(s)) return `"${s.replace(/"/g, '""')}"`;
   return s;
 }
@@ -386,14 +390,20 @@ const FIELD_MAX_LEN = 2_000;
 /** Maximum characters for title/exercise name fields */
 const NAME_MAX_LEN = 200;
 
+export function csvFileTooLargeMessage(maxBytes: number = CSV_MAX_BYTES): string {
+  return `File too large. Maximum allowed size is ${Math.max(1, Math.round(maxBytes / 1024 / 1024))} MB. Please split your file and import in batches.`;
+}
+
 /**
  * Strip characters that cause CSV injection when opened in spreadsheet software.
  * Leading =, +, -, @, tab, carriage-return are the classic formula triggers.
  */
 function sanitizeCsvField(value: string): string {
   if (!value) return value;
+  // Trim a leading spreadsheet-safety apostrophe before stripping formula triggers.
+  const withoutSafetyApostrophe = value.replace(/^'+(?=[=+\-@\t\r])/, '');
   // Remove leading formula-injection characters
-  return value.replace(/^[=+\-@\t\r]+/, '').trim();
+  return withoutSafetyApostrophe.replace(/^[=+\-@\t\r]+/, '').trim();
 }
 
 /** Parse a tracker CSV into NextRep workouts. */
@@ -405,7 +415,25 @@ export function parseWorkoutsCsv(text: string, options?: { maxBytes?: number }):
       workouts: [],
       skipped: 0,
       newExercises: [],
-      error: `File too large. Maximum allowed size is ${Math.round(maxBytes / 1024 / 1024)} MB. Please split your file and import in batches.`,
+      error: csvFileTooLargeMessage(maxBytes),
+    };
+  }
+
+  // Fast pre-scan: reject files with too many physical lines before building
+  // the full parsed row arrays (bounds memory/CPU for adversarial files).
+  let physicalLines = 1;
+  for (let i = 0; i < text.length && physicalLines <= CSV_MAX_ROWS + 1; i++) {
+    const code = text.charCodeAt(i);
+    if (code === 10 || (code === 13 && text.charCodeAt(i + 1) !== 10)) {
+      physicalLines += 1;
+    }
+  }
+  if (physicalLines > CSV_MAX_ROWS + 1) {
+    return {
+      workouts: [],
+      skipped: 0,
+      newExercises: [],
+      error: `Too many rows. Maximum is ${CSV_MAX_ROWS} data rows per import. Please split your file and import in batches.`,
     };
   }
 
@@ -462,6 +490,7 @@ export function parseWorkoutsCsv(text: string, options?: { maxBytes?: number }):
 
   const newExercises = new Set<string>();
   const workouts: Workout[] = [];
+  const workoutByKey = new Map<string, Workout>();
   const orderMap = new Map<string, number>();
   let skipped = 0;
 
@@ -486,13 +515,13 @@ export function parseWorkoutsCsv(text: string, options?: { maxBytes?: number }):
     const exerciseNotes = safeField(get(row, ['exercise_notes']), 1000);
     const supersetRaw = safeField(get(row, ['superset_id', 'superset']), 50);
 
-    if (!title || !start) {
+    if (!title || !start || !exerciseTitle) {
       skipped++;
       continue;
     }
 
     const wKey = `${title}|${start}`;
-    let w = workouts.find((x) => `${x.title}|${x.startTime}` === wKey);
+    let w = workoutByKey.get(wKey);
     if (!w) {
       w = {
         id: genId('w'),
@@ -504,6 +533,7 @@ export function parseWorkoutsCsv(text: string, options?: { maxBytes?: number }):
         source: 'user',
       };
       workouts.push(w);
+      workoutByKey.set(wKey, w);
     }
 
     const exercise = resolveExercise(exerciseTitle);
