@@ -22,7 +22,7 @@ import {
 } from '../../../components/workout-share-card';
 import { hapticsLight, hapticsMedium, hapticsSuccess } from '../../../lib/haptics';
 import { useAnimatedValue } from '../../../lib/useAnimatedValue';
-import { motionDelay, motionDuration, motionTravel, resolveMotionMode, useMotionPlay } from '../../../motion';
+import { motionDelay, motionDuration, motionTravel, useEntranceMode } from '../../../motion';
 import { usePulse } from '../../../store/useStore';
 import { colors, radius, spacing, useAccent } from '../../../theme';
 
@@ -98,9 +98,9 @@ export default function SummaryScreen() {
     return unsubscribe;
   }, [navigation, handleBackToWorkouts]);
 
-  // Celebratory entrance choreography (compressed on revisit in the same session)
-  const { animate: motionEnabled, mode: contextMode } = useMotionPlay();
-  const motionMode = resolveMotionMode(contextMode, motionEnabled);
+  // Celebratory entrance choreography (compressed on revisit in the same session).
+  // Freeze the mode for this mount so route-context updates never replay it.
+  const motionMode = useEntranceMode();
   const cardScale = useAnimatedValue(motionMode === 'fast' ? 0.98 : 0.96);
   const cardOpacity = useAnimatedValue(0);
   const footerRise = useAnimatedValue(motionTravel(motionMode, 20));

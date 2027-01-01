@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { BackHandler, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 
 import { T } from '../components/Text';
@@ -71,6 +71,38 @@ export default function LibraryScreen() {
 
   const filterableEquipment = EQUIPMENT_OPTIONS.filter((eq) => eq.toLowerCase() !== 'cable');
 
+  // Keep the heavy body-heatmap SVGs stable while typing/filtering: only the
+  // selected muscle changes should re-render the chip row.
+  const selectAllMuscles = useCallback(() => setSelectedMuscle('All'), []);
+  const musclePressHandlers = useMemo(
+    () =>
+      Object.fromEntries(
+        MUSCLE_GROUPS.map((muscle) => [muscle, () => setSelectedMuscle(muscle)]),
+      ) as Record<MuscleGroup, () => void>,
+    [],
+  );
+  const muscleChips = useMemo(
+    () => (
+      <>
+        <MuscleFilterChip
+          label="All"
+          selected={selectedMuscle === 'All'}
+          onPress={selectAllMuscles}
+        />
+        {MUSCLE_GROUPS.map((m) => (
+          <MuscleFilterChip
+            key={m}
+            label={m}
+            muscle={m}
+            selected={selectedMuscle === m}
+            onPress={musclePressHandlers[m]}
+          />
+        ))}
+      </>
+    ),
+    [selectedMuscle, selectAllMuscles, musclePressHandlers],
+  );
+
   return (
     <Screen>
       <ScreenHeader
@@ -113,20 +145,7 @@ export default function LibraryScreen() {
         {...(horizontalSwipeLockProps as any)}
         style={{ flexGrow: 0 }}
         contentContainerStyle={styles.pillRow}>
-        <MuscleFilterChip
-          label="All"
-          selected={selectedMuscle === 'All'}
-          onPress={() => setSelectedMuscle('All')}
-        />
-        {MUSCLE_GROUPS.map((m) => (
-          <MuscleFilterChip
-            key={m}
-            label={m}
-            muscle={m}
-            selected={selectedMuscle === m}
-            onPress={() => setSelectedMuscle(m)}
-          />
-        ))}
+        {muscleChips}
       </ScrollView>
       </MotionReveal>
 
