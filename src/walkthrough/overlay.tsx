@@ -1,7 +1,9 @@
 import { Ionicons } from '@expo/vector-icons';
 import React, { useEffect, useState } from 'react';
 import {
+  Animated,
   BackHandler,
+  Easing,
   Platform,
   Pressable,
   StyleSheet,
@@ -11,6 +13,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { T } from '../components/Text';
+import { useAnimatedValue } from '../lib/useAnimatedValue';
 import { colors, radius, spacing, useAccent } from '../theme';
 import { useWalkthrough, type WalkthroughRect } from './context';
 
@@ -78,9 +81,7 @@ export function WalkthroughOverlay() {
     refreshTarget();
   }, [active, winW, winH, refreshTarget]);
 
-  if (!active || !step) return null;
-
-  const isTabScreen = step.screen !== 'settings';
+  const isTabScreen = !step || step.screen !== 'settings';
   const topReserve = insets.top + 10;
   const bottomReserve = insets.bottom + (isTabScreen ? 96 : 16);
   const cardWidth = Math.min(winW - 32, 360);
@@ -108,6 +109,23 @@ export function WalkthroughOverlay() {
   const maxPopupTop = Math.max(topReserve, winH - bottomReserve - estimatedCardHeight);
   popupTop = Math.min(Math.max(popupTop, topReserve), maxPopupTop);
   const popupLeft = Math.max(16, (winW - cardWidth) / 2);
+  const popupTopAnim = useAnimatedValue(popupTop);
+
+  // Glide the popup to its new anchor when the spotlight settles or the screen
+  // changes, instead of teleporting.
+  useEffect(() => {
+    if (!active || !step) return;
+    popupTopAnim.stopAnimation();
+    Animated.timing(popupTopAnim, {
+      toValue: popupTop,
+      duration: 230,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: false,
+    }).start();
+    return () => popupTopAnim.stopAnimation();
+  }, [active, step, popupTop, popupTopAnim]);
+
+  if (!active || !step) return null;
 
   const stepIsLast = stepIndex >= totalSteps - 1;
 
@@ -143,7 +161,7 @@ export function WalkthroughOverlay() {
         )
       )}
 
-      <View
+      <Animated.View
         onLayout={(e) => {
           const h = e.nativeEvent.layout.height;
           if (h > 0 && (cardLayout.stepId !== stepId || Math.abs(h - cardLayout.height) > 1)) {
@@ -154,7 +172,7 @@ export function WalkthroughOverlay() {
           styles.card,
           {
             left: popupLeft,
-            top: popupTop,
+            top: popupTopAnim,
             width: cardWidth,
             borderColor: `${colors.accent}55`,
             backgroundColor: colors.surface,
@@ -226,7 +244,7 @@ export function WalkthroughOverlay() {
             </Pressable>
           </View>
         </View>
-      </View>
+      </Animated.View>
     </View>
   );
 }

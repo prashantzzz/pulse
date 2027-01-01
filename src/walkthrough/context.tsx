@@ -193,6 +193,7 @@ export function WalkthroughProvider({
   const checkSeqRef = useRef(0);
   const targetsRef = useRef<Map<string, TargetMeasure>>(new Map());
   const retryTimersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
+  const measureHoldUntilRef = useRef(0);
 
   const clearRetries = useCallback(() => {
     for (const timer of retryTimersRef.current) clearTimeout(timer);
@@ -202,6 +203,7 @@ export function WalkthroughProvider({
   const measureTarget = useCallback(
     (id?: string) => {
       if (!activeRef.current) return;
+      if (Date.now() < measureHoldUntilRef.current) return;
       const targetId = id ?? WALKTHROUGH_STEPS[stepIndexRef.current]?.targetId;
       if (!targetId) return;
       const measure = targetsRef.current.get(targetId);
@@ -248,10 +250,13 @@ export function WalkthroughProvider({
   );
 
   const scheduleMeasure = useCallback(
-    (targetId: string) => {
+    (targetId: string, startDelay = 0) => {
       clearRetries();
+      measureHoldUntilRef.current = startDelay > 0 ? Date.now() + startDelay : 0;
       const delays = [0, 70, 200, 450, 800, 1200];
-      retryTimersRef.current = delays.map((ms) => setTimeout(() => measureTarget(targetId), ms));
+      retryTimersRef.current = delays.map((ms) =>
+        setTimeout(() => measureTarget(targetId), startDelay + ms),
+      );
     },
     [clearRetries, measureTarget],
   );
@@ -260,6 +265,7 @@ export function WalkthroughProvider({
     activeRef.current = false;
     stepIndexRef.current = 0;
     suppressedRef.current = true;
+    measureHoldUntilRef.current = 0;
     clearRetries();
     store.setSnapshot({ active: false, stepIndex: 0, targetRect: null });
     markWalkthroughSeen().catch(() => {});
@@ -285,15 +291,22 @@ export function WalkthroughProvider({
       const clamped = Math.max(0, Math.min(WALKTHROUGH_STEPS.length - 1, index));
       const previous = WALKTHROUGH_STEPS[stepIndexRef.current];
       const next = WALKTHROUGH_STEPS[clamped];
+      const screenChanged = Boolean(previous && previous.screen !== next.screen);
       stepIndexRef.current = clamped;
       store.setSnapshot({ stepIndex: clamped, targetRect: null });
       clearRetries();
-      scheduleMeasure(next.targetId);
-      if (!previous || previous.screen === next.screen) return;
+      // Let the screen transition animation play before measuring/highlighting.
+      const transitionDelay = screenChanged
+        ? next.screen === 'settings' || previous?.screen === 'settings'
+          ? 320
+          : 220
+        : 0;
+      scheduleMeasure(next.targetId, transitionDelay);
+      if (!screenChanged) return;
 
       if (next.screen === 'settings') {
         router.push('/settings' as never);
-      } else if (previous.screen === 'settings') {
+      } else if (previous?.screen === 'settings') {
         if (router.canGoBack()) router.back();
         else router.navigate(next.route as never);
       } else {
